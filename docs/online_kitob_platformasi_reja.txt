@@ -1,0 +1,88 @@
+ONLINE KITOB PLATFORMASI — QISQA LOYIHA REJASI
+
+LOYIHANING MAQSADI
+Ustozlar monitor orqali elektron kitobdan dars o'tishi, o'quvchilar esa shu kitoblar orqali mustaqil o'rganishi va kerakli audioni tez tinglashi uchun yengil, tez ishlaydigan platforma yaratish.
+
+1. TEACHER — USTOZLAR UCHUN
+- Barcha ustozlar bitta umumiy login va parol orqali kiradi.
+- Alohida registratsiya va shaxsiy profil talab qilinmaydi.
+- Kirgandan so'ng daraja va kerakli kitob tanlanadi.
+- Kitob monitor yoki katta ekranda ochiladi.
+- Sahifalarni almashtirish, audio va videolarni ishga tushirish mumkin bo'ladi.
+- Dars o'tish uchun sodda va yengil Classroom rejimi bo'ladi.
+
+2. STUDENT — O'QUVCHILAR UCHUN
+- O'quvchilar shaxsiy profil yaratmaydi.
+- O'quvchi ustoz bergan Class Code orqali kiradi.
+- Faqat 6 ta umumiy Class Code bo'ladi: Level 1, Level 2, Level 3, Level 4, Level 5 va Kids uchun bittadan.
+- Har bir kod tegishli darajaning barcha kitoblari va materiallariga kirish imkonini beradi.
+- Bitta darajadagi barcha o'quvchilar bir xil Class Code'dan foydalanadi.
+- Ro'yxatdan o'tish, telefon raqami yoki shaxsiy parol talab qilinmaydi.
+
+3. DARAJALAR VA KITOBLAR
+- Level 1
+- Level 2
+- Level 3
+- Level 4
+- Level 5
+- Kids
+
+Har bir asosiy darajada:
+- Student Book
+- Work Book
+- My Reading Book
+
+Kids bo'limida:
+- Student Book
+- Work Book
+
+4. PDF READER — ONLAYN KITOB
+- PDF kitoblar sayt ichida ochiladi.
+- Kitob sahifalarini almashtirish mumkin bo'ladi.
+- Kitob ichidagi listening mashqlari audio fayllarga bog'lanadi.
+- Kerakli mashq yonidagi Play tugmasi bosilganda aynan shu mashq audiosi qo'yiladi.
+- Kitobdagi tegishli joylardan videolarni ham ochish mumkin bo'ladi.
+
+5. AUDIO / LISTENING
+- Audio kitob, unit, sahifa va mashq bilan bog'lanadi.
+- Audio faqat foydalanuvchi Play tugmasini bosganda yuklanadi.
+- Play, Pause, qayta tinglash va ovoz balandligini boshqarish imkoniyati bo'ladi.
+- Audio fayllar o'z holicha qoladi; ularning formati va sifati o'zgartirilmaydi.
+
+6. VIDEO
+- Videolar daraja, kitob, unit yoki mashqqa bog'lanadi.
+- Video foydalanuvchi ochgandagina yuklanadi.
+- Video avtomatik ijro etilmaydi.
+
+7. HTML TESTLAR
+- Tayyor HTML formatidagi testlar platforma ichida ochiladi.
+- Ushbu bo'limda faqat testlar bo'ladi; alohida HTML mashqlar bo'limi kerak emas.
+- O'quvchi test savollariga javob beradi.
+- Test yakunida natija ko'rsatiladi.
+- Zarur bo'lsa, test natijasi Class Code yoki anonim sessiya orqali saqlanadi; shaxsiy profil shart emas.
+
+8. TEZLIK VA INTERNETI SUST JOYLAR UCHUN
+- Platforma yengil va sodda interfeysda ishlab chiqiladi.
+- Ortiqcha animatsiyalar ishlatilmaydi.
+- Audio va video oldindan ommaviy yuklanmaydi.
+- Faqat ochilgan sahifa va kerakli media fayllar yuklanadi.
+- PDF sahifalari imkon qadar kerak bo'lganda yuklanadi.
+- Audio fayllar o'z holicha ishlatiladi; format va sifatiga o'zgartirish kiritilmaydi.
+- Ulanish uzilsa, audio qayta ishga tushirilishi yoki davom ettirilishi ko'zda tutiladi.
+
+ASOSIY KIRISH TARTIBI
+Teacher: umumiy login va parol → kitobni tanlash → monitor orqali dars o'tish.
+
+Student: o‘z darajasining umumiy Class Code kodini kiritish → kitobni tanlash → kitobni ochish → audioni tinglash yoki HTML testni topshirish.
+
+ASOSIY TAMOYIL
+Platformada ustoz va o'quvchi uchun ortiqcha registratsiya, profil va qo'shimcha bosqichlar bo'lmaydi. Eng muhim vazifalar — kitobni tez ochish, sahifalarni qulay ko'rish, kerakli audioni tez tinglash va HTML testlarni topshirish.
+
+CLASS CODE TUZILISHI
+- Level 1 — 1 ta umumiy kod
+- Level 2 — 1 ta umumiy kod
+- Level 3 — 1 ta umumiy kod
+- Level 4 — 1 ta umumiy kod
+- Level 5 — 1 ta umumiy kod
+- Kids — 1 ta umumiy kod
+Jami: 6 ta Class Code. Har bir kod tegishli bo'limga kirish uchun ishlatiladi. Guruhlar yoki o'quvchilar uchun alohida kod va shaxsiy profil talab qilinmaydi.

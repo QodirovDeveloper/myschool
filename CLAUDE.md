@@ -1,0 +1,74 @@
+# MySchool Headway — frontend
+
+Teacher-only web app for classroom e-boards (big touch screens, slow PCs and internet).
+Shows Headway books: units, exercises + answers, listening (audio + transcript), videos, lesson plans.
+Backend is external, no backend code here: `https://api.myschool.memortech.uz/api/v1`
+(Swagger: https://api.myschool.memortech.uz/docs).
+
+## Commands
+- `npm run dev`: dev server on http://localhost:5173 (`strictPort`: fails if the port is busy).
+- `npm run build`: type check (`tsc -b`) + production build to `dist/`.
+- `npm run typecheck`: type check only (no linter yet).
+- API base URL: `VITE_API_URL` (see `.env.example`), default is the production API.
+- Build target Chrome 87+ (old e-board browsers), set in `vite.config.ts`.
+- `npm run covers`: regenerate `public/covers/*.webp` from the PNGs in `st/`, `wr/`, `my/` (sharp).
+  The PNGs are ~1.2 MB with Cyrillic names: never open them, file names are enough.
+
+## Code map
+- `src/api/client.ts`: tokens, single-flight refresh, `api<T>()`, `ApiError` (status 0 = network).
+- `src/api/queries.ts`: QueryClient (30 min `staleTime`, no 4xx retries) and query hooks.
+- `src/api/types.ts`: API shapes, `LEVELS` order. `src/covers.ts`: book ids that have a cover.
+- `src/auth/`: `useSignedIn`, `RequireAuth`. `src/Layout.tsx`: top bar (Teachers link for admins,
+  Full screen, Log out) and a per-page `ErrorBoundary`.
+- `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`),
+  `UnitPage` (`/books/:bookId/units/:unit`),
+  `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `LessonsPage` (`/lessons/:level`),
+  `LessonPage` (`/lessons/:level/:number`), `AdminTeachersPage` (`/admin/teachers`, admin only).
+  UI text is English.
+- Lessons (Beginner–Intermediate, `LESSON_LEVELS`) give ids only: `LessonPage` filters its SB unit
+  (`GET /books/<level>-sb/units/<unit>`) by those ids, so answers still load only on demand.
+- `src/unit/Materials.tsx`: exercises + videos + tracks + audio bar, shared by unit and lesson pages.
+- `src/unit/`: `Exercises` (answers fetched on "Show answer"), `Listening` (track list + the one
+  sticky `AudioBar`: transcript, −5 s, Restart), `Videos` (one player, opens without autoplay).
+- `src/media/MediaPlayer.tsx`: the only `<audio>`/`<video>`: renews an expired signed URL on
+  `error` and resumes, "Try again" + auto retry on `online`; starting one pauses the others.
+  Track/video queries: 60 min stale, 90 min gc.
+- `src/format.ts`: `levelName`, `PART_NAME`, `unitTitle` (empty title → "Unit N").
+- Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp` (no API yet).
+  Advanced has no cover: text placeholder.
+
+## Stack
+- Vite + React + TypeScript + TanStack Query + React Router (`react-router` package).
+- Light UI, plain CSS in `src/index.css`, big touch targets (56 px), no animations.
+- Minimal dependencies: ask before adding one.
+
+## Docs (read only when the task needs them)
+- `docs/FRONTEND_GUIDE.uz.md`: full API guide (endpoints, JSON shapes, auth code, admin). Read before writing API code.
+- `docs/online_kitob_platformasi_reja.txt`: product plan.
+- `docs/BACKEND_TASKS.uz.md`: what we asked the backend for (book pages endpoint, data fixes, CORS, deploy).
+
+## API rules that are easy to get wrong
+- `Authorization: Bearer <access>` on every call except login/refresh. Access token 60 min, refresh 7 days.
+- Refresh tokens are single-use: one refresh in flight, other 401s wait for it. Two parallel refreshes log the teacher out.
+- Shared e-board PCs: access token in memory only, refresh token in `sessionStorage`, logout always visible.
+- Errors: `{ "error": { "code", "message" } }`. Login 429 = locked 15 min, even with the right password.
+- Use API ids only (exercise `id`, track id like `"1.13"`): exercise numbers repeat inside a unit.
+- Missing content is normal: `answers_available: false`, `transcript: null` (hide the button),
+  unit `title: ""` (show "Unit N"), `page: null`, `answers: []`.
+- `stream_url` is signed (2 h, no auth header). On media `error`, refetch the track/video and resume
+  from `currentTime`. Never cache it longer than ~1.5 h.
+- Fetch answers only on demand. Audio lists `preload="none"`, video `preload="metadata"`,
+  no autoplay, never one player per track.
+- Admin pages only when `GET /auth/me` returns `role: "admin"`.
+
+## Not in the API: don't invent endpoints, ask
+The plan wants student Class Code login, PDF book pages, My Reading Book, HTML tests and a Kids level.
+The backend has none of them, and its levels are `beginner` … `advanced`, not "Level 1–5".
+
+## Working rules
+- Stay inside this folder. The parent folder is a notes vault with other projects:
+  never Glob/Grep it unless the user names a path there.
+- Reply in the user's language (usually Uzbek); code and comments in English.
+
+# Compact instructions
+When compacting, keep decisions, changed files, open TODOs and the API details in use. Drop file dumps and logs.
