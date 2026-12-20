@@ -31,12 +31,14 @@ export const unitsQuery = (bookId: string) =>
 
 export const useUnits = (bookId: string) => useQuery(unitsQuery(bookId));
 
-export const useUnit = (bookId: string, unit: number) =>
-  useQuery({
+export const unitQuery = (bookId: string, unit: number) =>
+  queryOptions({
     queryKey: ["books", bookId, "units", unit],
     queryFn: () => api<UnitDetail>(`/books/${enc(bookId)}/units/${unit}`),
     enabled: Number.isInteger(unit) && unit > 0,
   });
+
+export const useUnit = (bookId: string, unit: number) => useQuery(unitQuery(bookId, unit));
 
 /** All exercises of a unit with their answers; also fills the single-exercise cache. */
 export const useUnitAnswers = (bookId: string, unit: number) =>

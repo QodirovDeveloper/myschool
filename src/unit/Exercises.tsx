@@ -131,13 +131,13 @@ export function Exercises({ sections, onPlayTrack, emptyText, pageHref }: Exerci
 }
 
 /** "The answers are in the audioscript of track 1.3.": the answer is that track's transcript. */
-function audioscriptTracks(note: string | null): string[] {
+export function audioscriptTracks(note: string | null): string[] {
   if (!note || !/audioscript/i.test(note)) return [];
   return [...new Set(note.match(/\b\d+\.\d+\b/g) ?? [])];
 }
 
 /** Transcript shown in place of the answer; loaded only when the teacher opens it. */
-function TranscriptAnswer({ bookId, trackId }: { bookId: string; trackId: string }) {
+export function TranscriptAnswer({ bookId, trackId }: { bookId: string; trackId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="transcript-answer">

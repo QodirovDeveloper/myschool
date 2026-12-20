@@ -10,6 +10,8 @@ type Props = {
   playOnMount?: boolean;
   /** Gives the parent the element, e.g. for its own big buttons. */
   mediaRef?: RefObject<HTMLMediaElement | null>;
+  /** Browser controls; false when the parent draws its own (the reader's player). */
+  controls?: boolean;
 };
 
 /**
@@ -18,7 +20,7 @@ type Props = {
  * "Try again", and retries by itself when the connection comes back.
  * Starting it pauses any other player. Remount it (React `key`) to switch track or video.
  */
-export function MediaPlayer({ kind, src, renew, playOnMount = false, mediaRef }: Props) {
+export function MediaPlayer({ kind, src, renew, playOnMount = false, mediaRef, controls = true }: Props) {
   const ref = useRef<HTMLMediaElement | null>(null);
   const [url, setUrl] = useState(src);
   const [failed, setFailed] = useState(false);
@@ -97,7 +99,7 @@ export function MediaPlayer({ kind, src, renew, playOnMount = false, mediaRef }:
   const common = {
     ref: setRef,
     src: url,
-    controls: true,
+    controls,
     onError: handleError,
     onLoadedMetadata: handleLoadedMetadata,
     onPlay: handlePlay,

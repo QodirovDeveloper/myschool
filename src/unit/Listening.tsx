@@ -39,7 +39,7 @@ export function TrackList({ tracks, currentId, onPlay }: ListProps) {
 
 type BarProps = { bookId: string; trackId: string; onClose: () => void };
 
-/** The single audio player, fixed at the bottom. Remount (key) per track. */
+/** The single audio player, floating at the bottom of the screen. Remount (key) per track. */
 export function AudioBar({ bookId, trackId, onClose }: BarProps) {
   const { data, error, refetch } = useQuery(trackQuery(bookId, trackId));
   const [showTranscript, setShowTranscript] = useState(false);
@@ -58,7 +58,10 @@ export function AudioBar({ bookId, trackId, onClose }: BarProps) {
   }
 
   return (
-    <div className="audio-bar">
+    <>
+    {/* Room at the end of the page, so the fixed bar never hides the last rows. */}
+    <div className="audio-bar-spacer" aria-hidden="true" />
+    <div className="audio-bar" role="region" aria-label="Audio player">
       {showTranscript && data?.transcript && <div className="transcript">{data.transcript}</div>}
       <div className="audio-bar-row">
         <span className="track-id">{trackId}</span>
@@ -107,5 +110,6 @@ export function AudioBar({ bookId, trackId, onClose }: BarProps) {
         </button>
       </div>
     </div>
+    </>
   );
 }

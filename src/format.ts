@@ -15,3 +15,13 @@ export function duration(sec: number | null): string {
   const s = Math.round(sec);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** CEFR level shown on level badges (Headway 5th edition). */
+export const CEFR: Record<Level, string> = {
+  beginner: "A1",
+  elementary: "A2",
+  "pre-intermediate": "B1",
+  intermediate: "B1+",
+  "upper-intermediate": "B2",
+  advanced: "C1",
+};

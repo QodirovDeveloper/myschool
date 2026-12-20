@@ -135,3 +135,57 @@ Frontend bu qismlarni endpointlar tayyor bo'lgach quradi.
 - Hajm (`npm run build`, gzip): birinchi ochilishdagi JS ~109 KB (chegara 150 KB), CSS ~5 KB
   (chegara 30 KB). Sahifalar alohida bo'laklarda (admin sahifasi ~3 KB, ustozga yuklanmaydi).
 - Lighthouse va e-board'dagi sinov hali qilinmadi; frontend domeni hali tanlanmagan.
+
+## 10. To'liq tekshiruv natijasi va yangi so'rovlar (2026-12-20)
+
+**Tekshiruv (API orqali, hammasi):** 12 ta kitobning hammasi bor, hammasida `pages_available: true`.
+Har bir kitobdan sinab ko'rilgan bet rasmi, audio va video ochildi.
+
+| Kitob | Betlar | Unitlar | Mashqlar (javobli) | Treklar | Videolar |
+|---|---|---|---|---|---|
+| beginner-sb | 147 | 14 | 478 (152) | 192 | 28 |
+| elementary-sb | 158 | 12 | 481 (218) | 169 | 24 |
+| pre-intermediate-sb | 161 | 12 | 542 (240) | 161 | 24 |
+| intermediate-sb | 162 | 12 | 601 (283) | 139 | 24 |
+| upper-intermediate-sb | 171 | 12 | 0 | 156 | 24 |
+| advanced-sb | 177 | 12 | 0 | 142 | 24 |
+| beginner-wb / pre-int-wb / int-wb | 106 / 93 / 92 | 14 / 12 / 12 | 0 | 0 | 0 |
+| elementary-wb / upper-int-wb / advanced-wb | 98 / 97 / 94 | 12 | 0 | 64 / 79 / 29 | 0 |
+
+Dars rejalari: Beginner 28, Elementary 31, Pre-Intermediate 36, Intermediate 36 (qolganlarida yo'q).
+Qo'llanmadagi jadval bilan mos. Bo'sh trek nomlari ko'p: advanced-sb'da 142 tadan 142 tasi,
+upper-intermediate-sb'da 156 tadan 134 tasi.
+
+**Yangi so'rov 1 — betdagi tugmalar uchun koordinatalar (eng muhimi).** Ustozlar eski Headway
+saytidagidek audio tugmasi va ✓ (javob) tugmasi kitob betining o'zida, aynan trek belgisi va
+mashq raqami ustida turishini xohlaydi. Frontend buni faqat koordinatalar bo'lsa qila oladi.
+Hozircha tugmalar har bir betning tepasida turibdi. Taklif: `GET /books/{book_id}/pages` dagi
+har bir betga qo'shing (foizda, betning chap-yuqori burchagidan):
+
+```jsonc
+{ "index": 11, "page": 10, "width": 1600, "height": 2017, "image_url": "...",
+  "tracks":    [ { "id": "1.1", "x": 8.7, "y": 25.3, "w": 4.9, "h": 1.4 } ],  // trek belgisi to'rtburchagi
+  "exercises": [ { "id": 9229, "x": 52.1, "y": 30.4 } ] }                     // mashq raqamining markazi
+```
+
+Eski sayt (headway-4th) buni PDF'dan avtomatik olgan: PyMuPDF + OpenCV bilan trek belgilarini
+topib, RapidOCR bilan raqamini o'qigan (`tools/build_level.py`). Kerak bo'lsa, shu skriptni beramiz.
+
+**Yangi so'rov 2 — unitlarning bet oralig'i.** `GET /books/{book_id}/units` dagi har bir unitga
+`"pages": [10, 19]` (bosma bet, boshi va oxiri). Hozir frontend uni mashqlardan taxmin qiladi va bu
+faqat Beginner–Intermediate SB'da ishlaydi. Upper-Intermediate, Advanced va barcha Workbook'larda
+unit bosilganda kitobni kerakli betda ochib bo'lmayapti.
+
+**Savol:** Upper-Intermediate va Advanced SB'da mashq va javob umuman yo'q. Bu shundaymi yoki
+keyin qo'shiladimi?
+
+## 11. Frontend o'zi chiqargan audio koordinatalari (2026-12-21)
+
+API'da koordinatalar bo'lmagani uchun frontend audio belgilarini bet rasmlaridan o'zi topdi
+(`tools/hotspots`, natija `public/hotspots/<kitob>.json`). Treklarning qancha qismi betdagi belgiga
+bog'landi: Elementary SB 90%, Pre-Intermediate SB 89%, Advanced SB 80%, Intermediate SB 79%,
+Upper-Intermediate SB 79%, Beginner SB 74%, Workbook'lar 43–66%. Qolganlari ro'yxat orqali ijro
+etiladi. Belgi rasmdan o'qilgani uchun ba'zan raqam xato o'qilishi mumkin.
+
+10-banddagi so'rov hali ham kerak: PDF'dan olingan koordinatalar aniqroq bo'ladi va ✓ uchun mashq
+raqamlarining joyini faqat PDF beradi. Backend bergach, frontend o'z faylidan voz kechadi.

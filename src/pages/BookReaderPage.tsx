@@ -1,247 +1,457 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { ApiError } from "../api/client";
-import { pagesQuery, queryClient, useBooks, useUnit } from "../api/queries";
-import type { BookPage, Section } from "../api/types";
-import { Exercises } from "../unit/Exercises";
-import { AudioBar } from "../unit/Listening";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { Link, useParams, useSearchParams } from "react-router";
+import { ApiError, logout } from "../api/client";
+import { pagesQuery, queryClient, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
+import type { BookPage, Section, UnitDetail } from "../api/types";
+import { levelName, PART_NAME } from "../format";
+import { type Hotspot, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
+import { saveLastVisit } from "../lib/lastVisit";
+import { useListened } from "../lib/listened";
+import { buildPageIndex } from "../lib/pageIndex";
+import { AnswerSheet } from "../unit/AnswerSheet";
+import { PlayerBar } from "../unit/PlayerBar";
 import { Icon } from "../ui/Icon";
 
-const pageLabel = (p: BookPage) => (p.page !== null ? `Page ${p.page}` : p.index === 1 ? "Cover" : "Unnumbered page");
+// Page width steps (CSS px); the teacher picks one with − / +, remembered on this PC.
+const WIDTHS = [560, 660, 760, 880, 1020, 1200];
+const ZOOM_KEY = "reader-zoom";
+// Pages with a loaded image around the one on screen (the rest are empty frames).
+const NEAR = 2;
+
+type Sheet = { id: number; title: string };
+type Check = { id: number; title: string; x: number; y: number };
+
+const pageLabel = (p: BookPage) => (p.page !== null ? `p. ${p.page}` : p.index === 1 ? "Cover" : "—");
+const unitOfTrack = (t: string) => Number(t.split(".")[0]) || null;
 
 /**
- * Exercise `page` is where its section starts, and a section can run onto the next page:
- * a section is shown from its start page up to the start page of the next section.
- */
-function sectionsOnPage(sections: Section[], page: number): Section[] {
-  const starts = sections.map((s) => s.exercises.find((e) => e.page !== null)?.page ?? null);
-  return sections.filter((_, i) => {
-    const start = starts[i];
-    if (start === null) return false;
-    const nextStart = starts.slice(i + 1).find((p) => p !== null) ?? start + 1;
-    return start <= page && page <= Math.max(start, nextStart);
-  });
-}
-
-/**
- * Book pages as images. URL: /books/:bookId/read?page=30 (printed page) or ?index=33 (PDF order),
- * plus ?unit=3 to list that unit's exercises for the open page. Only the open page and its two
- * neighbours are loaded.
+ * The book, one unit at a time, as a column of pages scrolled up and down (like headway-4th).
+ * Audio buttons sit on the track labels of the page (positions from tools/hotspots) and ✓ next
+ * to them opens the answer key. URL: /books/:bookId/read?unit=3 (&page=30 printed or &index=33).
+ * Books whose units can't be placed on pages show all their pages.
  */
 export function BookReaderPage() {
   const { bookId = "" } = useParams();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const unit = Number(params.get("unit")) || null;
   const book = useBooks().data?.find((b) => b.id === bookId);
-  const { data, error, isPending, refetch } = useQuery(pagesQuery(bookId));
-  const [fit, setFit] = useState<"page" | "width">("page");
+  const pagesQ = useQuery(pagesQuery(bookId));
+  const unitsQ = useUnits(bookId);
+  const hotspots = useHotspots(bookId).data ?? null;
+  const listened = useListened(bookId);
+
+  // Books with exercises (SB Beginner–Intermediate): all units, to know each page's exercises.
+  const withExercises = book?.answers_available ?? false;
+  const unitResults = useQueries({
+    queries: (unitsQ.data ?? []).map((u) => ({ ...unitQuery(bookId, u.number), enabled: withExercises })),
+  });
+  const loaded = unitResults.map((r) => r.data).filter((d): d is UnitDetail => Boolean(d));
+  const loadedKey = loaded.map((u) => u.number).join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const index = useMemo(() => buildPageIndex(loaded), [bookId, loadedKey]);
+
+  const pages = pagesQ.data?.pages ?? [];
+
+  // Unit → first PDF page index: from the exercises where there are some, else from the labels.
+  const starts = useMemo(() => {
+    const byPrinted = new Map(pages.map((p) => [p.page, p.index]));
+    const fromExercises = new Map<number, number>();
+    for (const [unit, printed] of index.firstPage) {
+      const i = byPrinted.get(printed);
+      if (i) fromExercises.set(unit, i);
+    }
+    if (fromExercises.size > 0) return fromExercises;
+    return hotspots ? unitStartsFromHotspots(hotspots) : new Map<number, number>();
+  }, [pages, index, hotspots]);
+
+  // Which unit: ?unit=, else the one holding the requested page.
+  const wantIndex = Number(params.get("index")) || null;
+  const wantPage = Number(params.get("page")) || null;
+  const requestedIndex = wantIndex ?? (wantPage ? pages.find((p) => p.page === wantPage)?.index : undefined) ?? null;
+  const unitStarts = [...starts.entries()].sort((a, b) => a[1] - b[1]);
+  const unitAt = (i: number) => {
+    let found: number | null = null;
+    for (const [u, s] of unitStarts) if (s <= i) found = u;
+    return found;
+  };
+  const unit = Number(params.get("unit")) || (requestedIndex ? unitAt(requestedIndex) : null);
+
+  // The unit's pages: from its start to the page before the next unit (the last unit gets a
+  // typical unit's length).
+  const range = useMemo<[number, number] | null>(() => {
+    if (!unit || !starts.has(unit) || pages.length === 0) return null;
+    const from = starts.get(unit)!;
+    const later = unitStarts.filter(([, s]) => s > from).map(([, s]) => s);
+    if (later.length) return [from, later[0] - 1];
+    const lengths = unitStarts.slice(1).map(([, s], i) => s - unitStarts[i][1]);
+    const typical = lengths.length ? lengths.sort((a, b) => a - b)[Math.floor(lengths.length / 2)] : 10;
+    return [from, Math.min(pages[pages.length - 1].index, from + typical - 1)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unit, starts, pages]);
+  const shown = range ? pages.filter((p) => p.index >= range[0] && p.index <= range[1]) : pages;
+
+  const unitInfo = unitsQ.data?.find((u) => u.number === unit);
+  const unitDetail = useUnit(bookId, unit ?? 0).data;
+  const [current, setCurrent] = useState(0);
+  const [zoom, setZoom] = useState(() => {
+    const z = Number(localStorage.getItem(ZOOM_KEY));
+    return Number.isInteger(z) && z >= 0 && z < WIDTHS.length ? z : 2;
+  });
   const [trackId, setTrackId] = useState<string | null>(null);
-  const [jump, setJump] = useState("");
-  const [jumpError, setJumpError] = useState<string | null>(null);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [headHidden, setHeadHidden] = useState(false);
+  const scrolledFor = useRef<string | null>(null);
 
-  const pages = data?.pages ?? [];
-  const wantIndex = Number(params.get("index"));
-  const wantPage = Number(params.get("page"));
-  let i = wantIndex ? pages.findIndex((p) => p.index === wantIndex) : -1;
-  if (i < 0 && wantPage) {
-    i = pages.findIndex((p) => p.page === wantPage);
-    if (i < 0) i = pages.findIndex((p) => p.page !== null && p.page > wantPage);
+  // Open at the requested page (or the top of the unit) once the frames exist.
+  useLayoutEffect(() => {
+    const key = `${bookId}/${unit}/${shown.length}`;
+    if (shown.length === 0 || scrolledFor.current === key) return;
+    scrolledFor.current = key;
+    const i = requestedIndex ? Math.max(0, shown.findIndex((p) => p.index === requestedIndex)) : 0;
+    setCurrent(i);
+    if (i > 0) document.getElementById(`pg-${shown[i].index}`)?.scrollIntoView({ block: "start" });
+    else window.scrollTo({ top: 0 });
+  }, [bookId, unit, shown, requestedIndex]);
+
+  // Which page is in the middle of the screen.
+  useEffect(() => {
+    if (shown.length === 0) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setCurrent(Number((e.target as HTMLElement).dataset.i));
+      },
+      { rootMargin: "-45% 0px -50% 0px" },
+    );
+    document.querySelectorAll("[data-i]").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [shown]);
+
+  // The header steps aside while scrolling down and comes back on the way up.
+  useEffect(() => {
+    let last = window.scrollY;
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const y = window.scrollY;
+        if (Math.abs(y - last) < 8) return;
+        setHeadHidden(y > last && y > 140);
+        last = y;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  const currentPage = shown[current];
+  useEffect(() => {
+    if (currentPage) saveLastVisit({ bookId, page: currentPage.page, unit });
+  }, [bookId, currentPage, unit]);
+
+  function changeZoom(step: number) {
+    const z = Math.min(WIDTHS.length - 1, Math.max(0, zoom + step));
+    setZoom(z);
+    localStorage.setItem(ZOOM_KEY, String(z));
   }
-  if (i < 0 && pages.length > 0) i = 0;
-  const current = pages[i];
-  const prev = i > 0 ? pages[i - 1] : undefined;
-  const next = i >= 0 && i < pages.length - 1 ? pages[i + 1] : undefined;
 
-  function go(target: BookPage | undefined) {
-    if (!target) return;
-    const q = new URLSearchParams();
-    if (unit) q.set("unit", String(unit));
-    q.set("index", String(target.index));
-    // Replace: Back returns to the unit, not through every page turned.
-    navigate(`/books/${bookId}/read?${q}`, { replace: true });
+  function scrollToIndex(i: number) {
+    const p = shown[i];
+    if (p) document.getElementById(`pg-${p.index}`)?.scrollIntoView({ block: "start" });
   }
 
-  // Keyboard and e-board remotes: arrows and Page Up / Page Down.
-  const goRef = useRef(go);
-  goRef.current = go;
-  const neighbours = useRef({ prev, next });
-  neighbours.current = { prev, next };
+  // Left / right arrows: previous / next page (up and down scroll as usual).
+  const nav = useRef({ current, scrollToIndex });
+  nav.current = { current, scrollToIndex };
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      if (e.key === "ArrowRight" || e.key === "PageDown") {
-        e.preventDefault();
-        goRef.current(neighbours.current.next);
-      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
-        e.preventDefault();
-        goRef.current(neighbours.current.prev);
-      }
+      if (e.key === "ArrowRight") nav.current.scrollToIndex(nav.current.current + 1);
+      else if (e.key === "ArrowLeft") nav.current.scrollToIndex(nav.current.current - 1);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Warm the cache for the two neighbours only (signed URLs stay the same for an hour).
-  useEffect(() => {
-    for (const p of [prev, next]) {
-      if (!p) continue;
-      const img = new Image();
-      img.decoding = "async";
-      img.src = p.image_url;
-    }
-  }, [prev?.image_url, next?.image_url]);
-
-  function handleJump(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const n = Number(jump);
-    const target = pages.find((p) => p.page === n);
-    if (!target) {
-      setJumpError(`There is no page ${jump || "?"} in this book.`);
-      return;
-    }
-    setJumpError(null);
-    setJump("");
-    go(target);
+  // A track chip plays the track and brings its label into view.
+  function playChip(id: string) {
+    setTrackId(id);
+    document.querySelector(`[data-track="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
   }
 
-  // Horizontal swipe on the page turns it (touch e-boards).
-  function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    swipe.current = { x: e.clientX, y: e.clientY };
-  }
-  function onPointerUp(e: PointerEvent<HTMLDivElement>) {
-    const start = swipe.current;
-    swipe.current = null;
-    if (!start) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? next : prev);
-  }
-
-  const backPath = unit ? `/books/${bookId}/units/${unit}` : `/books/${bookId}`;
-  const notFound = error instanceof ApiError && error.status === 404;
+  const tracks = unitDetail?.tracks ?? [];
+  const answers = unitDetail ? unitDetail.sections.flatMap((s) => s.exercises).filter((e) => e.has_answers).length : 0;
+  const prevUnit = unit && starts.has(unit - 1) ? unit - 1 : null;
+  const nextUnit = unit && starts.has(unit + 1) ? unit + 1 : null;
+  const notFound = pagesQ.error instanceof ApiError && pagesQ.error.status === 404;
+  const width = WIDTHS[zoom];
 
   return (
     <div className="reader">
-      <div className="reader-bar">
-        <Link className="btn btn-back" to={backPath}>
-          <Icon name="arrowLeft" size={20} />
-          {unit ? `Unit ${unit}` : "All units"}
-        </Link>
-        <div className="reader-title">
-          <p className="eyebrow">
-            <span className="dot" />
-            {book?.title ?? bookId}
-          </p>
-          {current && (
-            <p>
-              <strong>{pageLabel(current)}</strong>
-              <span className="muted">
-                {" "}
-                · {i + 1} / {pages.length}
-              </span>
-            </p>
+      <header className={headHidden ? "reader-head is-hidden" : "reader-head"} onPointerEnter={() => setHeadHidden(false)}>
+        <div className="reader-head-row">
+          <Link className="btn btn-icon" to={`/books/${bookId}`} aria-label="Back to the book">
+            <Icon name="arrowLeft" />
+          </Link>
+          <span className="unit-badge">{unit ?? <Icon name="book" size={20} />}</span>
+          <div className="reader-head-text">
+            <strong>
+              {unit ? (
+                unitInfo?.title ? (
+                  <>
+                    <span className="muted">Unit {unit} · </span>
+                    {unitInfo.title}
+                  </>
+                ) : (
+                  `Unit ${unit}`
+                )
+              ) : (
+                (book?.title ?? bookId)
+              )}
+            </strong>
+            <span className="reader-meta">
+              <span>{book ? `${levelName(book.level)} · ${PART_NAME[book.part]}` : ""}</span>
+              {currentPage && (
+                <span>
+                  {pageLabel(currentPage)}
+                  {shown.length > 1 && <span className="muted"> / {pageLabel(shown[shown.length - 1]).replace("p. ", "")}</span>}
+                </span>
+              )}
+              {tracks.length > 0 && (
+                <span>
+                  <Icon name="headphones" size={14} /> {tracks.length}
+                </span>
+              )}
+              {answers > 0 && (
+                <span>
+                  <Icon name="check" size={14} /> {answers}
+                </span>
+              )}
+            </span>
+          </div>
+          {unit !== null && (
+            <Link className="btn reader-hide-narrow" to={`/books/${bookId}/units/${unit}`}>
+              <Icon name="layers" size={20} />
+              Unit list
+            </Link>
           )}
+          <div className="zoom" role="group" aria-label="Page size">
+            <button type="button" className="btn btn-icon" onClick={() => changeZoom(-1)} disabled={zoom === 0} aria-label="Smaller pages">
+              <Icon name="minus" />
+            </button>
+            <button type="button" className="btn btn-icon" onClick={() => changeZoom(1)} disabled={zoom === WIDTHS.length - 1} aria-label="Bigger pages">
+              <Icon name="plus" />
+            </button>
+          </div>
+          <FullscreenToggle />
+          <button
+            type="button"
+            className="btn btn-icon"
+            aria-label="Log out"
+            title="Log out"
+            onClick={async () => {
+              await logout();
+              queryClient.clear();
+            }}
+          >
+            <Icon name="logout" />
+          </button>
         </div>
-        {current && (
-          <>
-            <button type="button" className="btn btn-icon" onClick={() => go(prev)} disabled={!prev} aria-label="Previous page">
-              <Icon name="arrowLeft" />
-            </button>
-            <button type="button" className="btn btn-icon" onClick={() => go(next)} disabled={!next} aria-label="Next page">
-              <Icon name="arrowRight" />
-            </button>
-            <form className="reader-jump" onSubmit={handleJump}>
-              <label>
-                <span className="sr-only">Go to page</span>
-                <input
-                  value={jump}
-                  onChange={(e) => setJump(e.target.value.replace(/\D/g, ""))}
-                  inputMode="numeric"
-                  placeholder="Page"
-                  aria-label="Page number"
-                />
-              </label>
-              <button type="submit" className="btn">
-                Go
+        {tracks.length > 0 && (
+          <div className="reader-chips" aria-label={`Unit ${unit} audio`}>
+            {tracks.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={t.id === trackId ? "chip-play is-active" : "chip-play"}
+                onClick={() => playChip(t.id)}
+                title={t.title || undefined}
+              >
+                {listened.has(t.id) && t.id !== trackId ? <Icon name="check" size={14} /> : <Icon name="play" size={14} />}
+                {t.id}
               </button>
-            </form>
-            <button type="button" className="btn" onClick={() => setFit(fit === "page" ? "width" : "page")}>
-              <Icon name={fit === "page" ? "maximize" : "minimize"} size={20} />
-              {fit === "page" ? "Fit width" : "Fit page"}
-            </button>
-          </>
+            ))}
+          </div>
         )}
-      </div>
-      {jumpError && (
-        <p className="error reader-jump-error" role="alert">
-          {jumpError}
-        </p>
+      </header>
+      {headHidden && currentPage && (
+        <button type="button" className="reader-tab" onClick={() => setHeadHidden(false)}>
+          {unit ? `Unit ${unit} · ` : ""}
+          {pageLabel(currentPage)}
+          <Icon name="arrowRight" size={14} />
+        </button>
       )}
 
-      {isPending ? (
-        <p className="muted">Loading pages…</p>
-      ) : notFound || (data && pages.length === 0) ? (
-        <p className="error-box">Pages are not added for this book yet.</p>
-      ) : error ? (
-        <div className="error-box" role="alert">
-          <p>Could not load the pages: {error.message}</p>
-          <button type="button" className="btn" onClick={() => refetch()}>
+      {pagesQ.isPending ? (
+        <p className="muted reader-msg">Loading the book…</p>
+      ) : notFound || (pagesQ.data && pages.length === 0) ? (
+        <p className="error-box reader-msg">Pages are not added for this book yet.</p>
+      ) : pagesQ.error ? (
+        <div className="error-box reader-msg" role="alert">
+          <p>Could not load the pages: {pagesQ.error.message}</p>
+          <button type="button" className="btn" onClick={() => pagesQ.refetch()}>
             Try again
           </button>
         </div>
-      ) : current ? (
-        <div className={unit ? "reader-body with-panel" : "reader-body"}>
-          <div className={`reader-stage fit-${fit}`} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-            <button type="button" className="reader-arrow prev" onClick={() => go(prev)} disabled={!prev} aria-label="Previous page">
-              <Icon name="arrowLeft" size={28} />
-            </button>
-            <PageImage key={current.index} page={current} bookId={bookId} />
-            <button type="button" className="reader-arrow next" onClick={() => go(next)} disabled={!next} aria-label="Next page">
-              <Icon name="arrowRight" size={28} />
-            </button>
-          </div>
-          {unit && (
-            <aside className="reader-panel">
-              <PagePanel bookId={bookId} unit={unit} page={current.page} onPlayTrack={setTrackId} />
-            </aside>
+      ) : (
+        <main className="reader-column" style={{ maxWidth: width }}>
+          {shown.map((p, i) => (
+            <PageView
+              key={p.index}
+              page={p}
+              i={i}
+              near={Math.abs(i - current) <= NEAR}
+              spots={hotspots?.pages[String(p.index)] ?? null}
+              sections={p.page !== null ? (index.byPage.get(p.page)?.sections ?? null) : null}
+              bookId={bookId}
+              activeTrack={trackId}
+              listened={listened}
+              onTrack={setTrackId}
+              onAnswer={setSheet}
+            />
+          ))}
+          {(prevUnit || nextUnit) && (
+            <nav className="unit-nav-cards">
+              {prevUnit ? <UnitNavCard bookId={bookId} unit={prevUnit} dir="prev" /> : <span />}
+              {nextUnit ? <UnitNavCard bookId={bookId} unit={nextUnit} dir="next" /> : <span />}
+            </nav>
           )}
-        </div>
-      ) : null}
+        </main>
+      )}
 
-      {trackId && <AudioBar key={trackId} bookId={bookId} trackId={trackId} onClose={() => setTrackId(null)} />}
+      {trackId && (
+        <PlayerBar key={trackId} bookId={bookId} trackId={trackId} unit={unitOfTrack(trackId)} onClose={() => setTrackId(null)} />
+      )}
+      {sheet && <AnswerSheet key={sheet.id} exerciseId={sheet.id} title={sheet.title} onClose={() => setSheet(null)} />}
     </div>
   );
 }
 
-/** One page image. Space is reserved from width/height, so nothing jumps while it loads. */
+function UnitNavCard({ bookId, unit, dir }: { bookId: string; unit: number; dir: "prev" | "next" }) {
+  const info = useUnits(bookId).data?.find((u) => u.number === unit);
+  return (
+    <Link className={`unit-nav-card is-${dir}`} to={`/books/${bookId}/read?unit=${unit}`}>
+      <span className="unit-nav-kicker">
+        {dir === "prev" && <Icon name="arrowLeft" size={16} />}
+        {dir === "prev" ? "Previous" : "Next"}
+        {dir === "next" && <Icon name="arrowRight" size={16} />}
+      </span>
+      <strong>
+        Unit {unit}
+        {info?.title ? ` · ${info.title}` : ""}
+      </strong>
+    </Link>
+  );
+}
+
+type PageViewProps = {
+  page: BookPage;
+  i: number;
+  near: boolean;
+  spots: Hotspot[] | null;
+  sections: Section[] | null;
+  bookId: string;
+  activeTrack: string | null;
+  listened: ReadonlySet<string>;
+  onTrack: (id: string) => void;
+  onAnswer: (s: Sheet) => void;
+};
+
+/**
+ * One page: the image (only near the screen), audio buttons over its track labels and ✓ next to
+ * the label of an exercise with answers. Exercises with answers but no label get a ✓ chip above.
+ */
+const PageView = memo(function PageView({ page, i, near, spots, sections, bookId, activeTrack, listened, onTrack, onAnswer }: PageViewProps) {
+  const checks: Check[] = [];
+  const loose: Sheet[] = [];
+  for (const s of sections ?? []) {
+    for (const e of s.exercises) {
+      if (!e.has_answers) continue;
+      const title = `${s.title} · Exercise ${e.number}`;
+      const spot = spots?.find(([t]) => e.track_ids.includes(t));
+      if (spot) checks.push({ id: e.id, title, x: spot[1], y: spot[2] + spot[4] / 2 });
+      else if (e.page === page.page) loose.push({ id: e.id, title });
+    }
+  }
+  // One ✓ per label even when two exercises share a track.
+  const seen = new Set<string>();
+  const uniqueChecks = checks.filter((c) => {
+    const k = `${c.x},${c.y}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+
+  return (
+    <section id={`pg-${page.index}`} data-i={i} className="book-page">
+      {loose.length > 0 && (
+        <div className="page-tools">
+          {loose.map((a) => (
+            <button key={a.id} type="button" className="chip-check" onClick={() => onAnswer(a)} aria-label={`Answers: ${a.title}`}>
+              <Icon name="check" size={16} />
+              <span className="chip-check-text">{a.title}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="page-frame" style={{ aspectRatio: `${page.width} / ${page.height}` }}>
+        {near && <PageImage page={page} bookId={bookId} />}
+        {near &&
+          spots?.map(([t, x, y, w, h], k) => (
+            <button
+              key={`${t}@${k}`}
+              type="button"
+              data-track={t}
+              className={t === activeTrack ? "hotspot is-active" : listened.has(t) ? "hotspot is-heard" : "hotspot"}
+              style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
+              onClick={() => onTrack(t)}
+              aria-label={`Play track ${t}`}
+              title={`Track ${t}`}
+            />
+          ))}
+        {near &&
+          uniqueChecks.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className="check-spot"
+              style={{ left: `${c.x}%`, top: `${c.y}%` }}
+              onClick={() => onAnswer({ id: c.id, title: c.title })}
+              aria-label={`Answers: ${c.title}`}
+              title="Answers"
+            >
+              <Icon name="check" size={16} />
+            </button>
+          ))}
+        <span className="page-badge">{pageLabel(page)}</span>
+      </div>
+    </section>
+  );
+});
+
 function PageImage({ page, bookId }: { page: BookPage; bookId: string }) {
   const retried = useRef(false);
   const [failed, setFailed] = useState(false);
-
-  // An expired signed link answers 403: fetch the page list again (new links) once.
-  function renew() {
-    void queryClient.invalidateQueries({ queryKey: pagesQuery(bookId).queryKey });
-  }
-
+  const renew = () => void queryClient.invalidateQueries({ queryKey: pagesQuery(bookId).queryKey });
   return (
     <>
       <img
         key={page.image_url}
-        className="reader-img"
         src={page.image_url}
         width={page.width}
         height={page.height}
-        alt={pageLabel(page)}
+        alt={page.page !== null ? `Page ${page.page}` : "Book page"}
         decoding="async"
-        fetchPriority="high"
         draggable={false}
         onLoad={() => {
           retried.current = false;
         }}
         onError={() => {
+          // An expired signed link answers 403: get the page list again (new links) once.
           if (!retried.current) {
             retried.current = true;
             renew();
@@ -251,8 +461,8 @@ function PageImage({ page, bookId }: { page: BookPage; bookId: string }) {
         }}
       />
       {failed && (
-        <div className="error-box reader-img-error" role="alert">
-          <p>Could not load this page. Check the internet connection.</p>
+        <div className="page-error error-box" role="alert">
+          <p>Could not load this page.</p>
           <button
             type="button"
             className="btn"
@@ -269,28 +479,23 @@ function PageImage({ page, bookId }: { page: BookPage; bookId: string }) {
   );
 }
 
-/** Exercises of the context unit that are on the open page, with Play and Show answer. */
-function PagePanel({ bookId, unit, page, onPlayTrack }: { bookId: string; unit: number; page: number | null; onPlayTrack: (id: string) => void }) {
-  const { data, error, isPending } = useUnit(bookId, unit);
+function FullscreenToggle() {
+  const [on, setOn] = useState(() => document.fullscreenElement !== null);
+  useEffect(() => {
+    const sync = () => setOn(document.fullscreenElement !== null);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  if (!document.fullscreenEnabled) return null;
   return (
-    <>
-      <div className="level-head">
-        <h2>On this page</h2>
-        <Link className="btn" to={`/books/${bookId}/units/${unit}`}>
-          Unit {unit}
-        </Link>
-      </div>
-      {isPending ? (
-        <p className="muted">Loading exercises…</p>
-      ) : error ? (
-        <p className="error">Could not load Unit {unit}: {error.message}</p>
-      ) : (
-        <Exercises
-          sections={page === null ? [] : sectionsOnPage(data.sections, page)}
-          onPlayTrack={onPlayTrack}
-          emptyText={`No exercises from Unit ${unit} on this page.`}
-        />
-      )}
-    </>
+    <button
+      type="button"
+      className="btn btn-icon"
+      aria-label={on ? "Exit full screen" : "Full screen"}
+      title={on ? "Exit full screen" : "Full screen"}
+      onClick={() => (on ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}
+    >
+      <Icon name={on ? "minimize" : "maximize"} />
+    </button>
   );
 }

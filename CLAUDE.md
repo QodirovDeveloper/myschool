@@ -18,8 +18,7 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `src/api/client.ts`: tokens, single-flight refresh, `api<T>()`, `ApiError` (status 0 = network).
 - `src/api/queries.ts`: QueryClient (30 min `staleTime`, no 4xx retries) and query hooks.
 - `src/api/types.ts`: API shapes, `LEVELS` order. `src/covers.ts`: book ids that have a cover.
-- `src/auth/`: `useSignedIn`, `RequireAuth`. `src/Layout.tsx`: top bar (Teachers link for admins,
-  Full screen, Log out) and a per-page `ErrorBoundary`.
+- `src/auth/`: `useSignedIn`, `RequireAuth`. `src/Layout.tsx`: top nav and a per-page `ErrorBoundary`.
 - `src/App.tsx`: only Login and Books are in the first bundle; other pages are `React.lazy` chunks
   (Layout prefetches Units/Unit when idle). Budget from the backend: first-load JS ≤ 150 KB gzip, CSS ≤ 30 KB.
 - `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`), `LessonsIndexPage` (`/lessons`),
@@ -43,13 +42,29 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   Advanced has no cover: text placeholder.
 
 ## Design
-- Brand: primary `#D20302`, secondary `#FFFFFF` (tokens at the top of `src/index.css`). Book covers keep
-  their own pink; `src/ui/Cover.tsx` draws a matching cover when there is no image (Advanced).
-- Logo: `src/ui/Logo.tsx`, mark traced from the brand logo (white on red; maroon `#821725` favicon).
-  Icons: `src/ui/Icon.tsx`.
-- Shell (`Layout.tsx`): red sidebar (collapses to icons under 1180 px, logout always visible),
-  Students/Kids switch (Kids and Tests show "Soon": not in the API), Ctrl+K search (`src/ui/SearchBox.tsx`).
-- Books page = shelves (Student's Book, Workbook, My Reading Book "Soon"), one column per level.
+- Modelled on the user's earlier site `D:\ikkinchi-miya\ikkinchi-miya\headway-4th` (read-only reference),
+  without its glass effect: warm paper background, white cards, big display titles, unit tiles with
+  serif numbers. Brand: primary `#D20302` (actions), secondary `#FFFFFF`; mint `#12a594` = answers and ✓.
+  Tokens at the top of `src/index.css`.
+- Top bar (`Layout.tsx`): logo left; pill buttons right (Lesson plans, Teachers for admins, Ctrl+K search,
+  Full screen, Log out). The reader route hides it and has its own header (still with Log out).
+- Start page (`BooksPage`): level cards (SB cover, CEFR badge), "Continue reading", My Reading Book "Soon".
+- Book home (`UnitsPage`): tilted cover, stats, Student's Book / Workbook tabs, "Read the book", unit
+  cards with listened progress (open the reader at the unit; else the unit list).
+- Reader (`BookReaderPage`): one unit at a time, pages in a column scrolled up and down; the unit's page
+  range comes from the exercises (`lib/pageIndex.ts`) or, without exercises, from the audio labels
+  (`lib/hotspots.ts`); books with neither show all pages. Only the page on screen ±2 has an image.
+  Audio buttons sit on the track labels of the page; ✓ sits left of the label of an exercise with
+  answers (exercises with answers but no label get a ✓ chip above the page). ✓ opens
+  `unit/AnswerSheet` (answers hidden until tapped, Show all). Player: `unit/PlayerBar` (−5 s, play,
+  +5 s, seek, speed, repeat, transcript). Prev/next unit cards; header hides while scrolling down.
+- Audio label positions: `public/hotspots/<book-id>.json` = `{ pages: { <index>: [[track, x, y, w, h]] } }`
+  in % of the page, made by `tools/hotspots/detect.js` from the page images (the API has none yet;
+  asked in docs/BACKEND_TASKS.uz.md §10). To regenerate: `npm run dev`, log in, then in the browser
+  console: `tool = await import("/tools/hotspots/detect.js"); tool.start((await import("/src/api/client.ts")).api)`
+  and watch `window.__hotspots`. `vite.config.ts` adds the dev-only `/media` proxy and `/__hotspots` save.
+- Played tracks: `lib/listened.ts` (localStorage). Last book/page: `lib/lastVisit.ts`.
+- Logo: `src/ui/Logo.tsx`, traced from the brand logo (maroon `#821725` mark). Icons: `src/ui/Icon.tsx`.
 
 ## Stack
 - Vite + React + TypeScript + TanStack Query + React Router (`react-router` package).

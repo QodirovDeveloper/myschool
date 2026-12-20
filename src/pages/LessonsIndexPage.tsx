@@ -22,7 +22,9 @@ export function LessonsIndexPage() {
       <div className="level-cards">
         {LESSON_LEVELS.map((level) => (
           <Link key={level} className="level-card" to={`/lessons/${level}`}>
-            <Cover src={coverUrl(`${level}-sb`)} level={level} part="sb" />
+            <span className="level-frame">
+              <Cover src={coverUrl(`${level}-sb`)} level={level} part="sb" />
+            </span>
             <span className="level-card-text">
               <strong>{levelName(level)}</strong>
               <span className="muted">
