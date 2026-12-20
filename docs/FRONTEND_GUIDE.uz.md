@@ -36,7 +36,9 @@ POST /auth/login
   `{ "refresh_token": "..." }` yuborsangiz, yangi juftlik qaytadi, eskisi esa ishlamay
   qoladi. Bir vaqtda bir nechta so'rov 401 olsa, **bitta** refresh qiling va qolganlari
   uni kutib tursin (pastdagi kodga qarang). Ikkita parallel refresh ustozni tizimdan
-  chiqarib yuboradi.
+  chiqarib yuboradi. Agar refresh javobi kelayotgan paytda sahifa yangilansa, o'sha eski
+  refresh token 30 soniya ichida yana yuborilganda server o'sha yangi juftlikni qaytaradi,
+  shuning uchun ustoz tizimdan chiqib ketmaydi.
 - Chiqish: `POST /auth/logout` ga `{ "refresh_token": "..." }` → `204`, keyin ikkala
   tokenni ham unuting.
 - `GET /auth/me` → `{ "id": 7, "username": "teacher1", "full_name": "...", "role": "teacher" }`.
@@ -152,6 +154,10 @@ Har bir xato bir xil ko'rinishda keladi:
   - `transcript: null` → transkript tugmasini yashiring.
   - Unit `title` i `""` bo'lishi mumkin (Upper-Intermediate, Advanced) → "Unit 3" deb ko'rsating.
   - `page` `null` bo'lishi mumkin. `answers` esa `[]` bo'lishi mumkin (masalan, speaking mashqlarida).
+  - `note: "The answers are in the audioscript of track 1.3."` → javob sifatida shu trekning
+    transkriptini ko'rsating.
+  - `"Page 15"` deb nomlangan bo'lim Teacher's Book'da sarlavhasiz bo'lgan.
+  - `pages_available: true` → kitob betlarini ko'rsatish mumkin (5-bo'lim).
 
 ## 5. Sahifalar va ularga kerakli so'rovlar
 
@@ -165,6 +171,7 @@ Har bir xato bir xil ko'rinishda keladi:
 | Listening pleyeri | `GET /books/{book_id}/tracks/{track_id}` |
 | Unit videolari | `GET /books/{book_id}/units/{unit}/videos` (bitta video: `GET /videos/{video_id}`) |
 | Dars rejasi | `GET /courses/{level}/lessons`, `GET /courses/{level}/lessons/{number}` |
+| Kitob betlari | `GET /books/{book_id}/pages` |
 | Admin: ustozlar | `GET/POST /admin/teachers`, `PATCH/DELETE /admin/teachers/{id}` |
 
 Javob misollari (haqiqiy ma'lumotlar, qisqartirilgan):
@@ -217,9 +224,26 @@ Izohlar:
 - Video `kind`: `"opener"` (unitga qisqa kirish videosi) yoki `"main"` (kitobdagi "Watch a video" filmi).
 - Dars faqat id'larni beradi. Mashq, trek va videolarni yuqoridagi so'rovlar bilan yuklang.
 
+**Kitob betlari.** `GET /books/{book_id}/pages` kitobning har bir betini WebP rasm sifatida
+(kengligi taxminan 1600 px, 150–300 KB) PDF'dagi tartibda qaytaradi:
+
+```jsonc
+{ "book_id": "elementary-sb", "pages": [
+  { "index": 1,  "page": null, "width": 1600, "height": 2017, "image_url": "https://api.myschool.memortech.uz/media/pages/elementary-sb/0001.webp?md5=...&expires=..." },
+  { "index": 16, "page": 15,   "width": 1600, "height": 2017, "image_url": "..." } ] }
+```
+
+- `index` — PDF ichidagi tartib raqami, `page` — betga bosilgan raqam (muqovalarda `null`).
+  `page` mashqlardagi `page` bilan bir xil raqamlashda.
+- Mashqning `page` qiymati — uning **bo'limi boshlanadigan bet**. Mashqning o'zi keyingi
+  betda bo'lishi mumkin, shuning uchun ustozga betni varaqlash imkonini bering.
+- `image_url` — `stream_url` kabi imzolangan link (6-bo'lim).
+
 ## 6. Audio va video
 
-- `stream_url` — **imzolangan https link, u 2 soat amal qiladi**. Uni to'g'ridan-to'g'ri
+- `stream_url` (va betdagi `image_url`) — **imzolangan https link**. U butun soat davomida
+  bir xil qoladi, shuning uchun brauzer keshdagi nusxani qayta ishlatadi, va kamida 2 soat
+  amal qiladi. Uni to'g'ridan-to'g'ri
   `<audio src>` yoki `<video src>` ga qo'ying. `Authorization` header kerak emas: ruxsat
   imzoning o'zida. Oldinga-orqaga o'tkazish ishlaydi (server HTTP Range so'rovlarini
   qo'llab-quvvatlaydi).
@@ -259,6 +283,8 @@ audio.addEventListener("error", async () => {
 - Kontent kun davomida o'zgarmaydi, shuning uchun GET javoblarini frontend'da keshlang
   (masalan, TanStack Query'da uzun `staleTime` bilan). Faqat `stream_url` ni taxminan
   1,5 soatdan ortiq saqlamang.
+- Kontent javoblarida `ETag` va `Cache-Control: private, max-age=300` bor: brauzer ularni
+  o'zi tekshiradi va hech narsa o'zgarmagan bo'lsa, kichik `304` javob oladi.
 - Unit sahifasi uchun bitta so'rov yetarli. Javoblarni faqat ustoz so'raganda yuklang.
 
 ## 9. Backend dasturchiga nimalarni yuborish kerak

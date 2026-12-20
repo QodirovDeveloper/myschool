@@ -20,6 +20,7 @@ export type Book = {
   units_count: number;
   answers_available: boolean;
   transcripts_available: boolean;
+  pages_available: boolean; // GET /books/{id}/pages has page images
 };
 
 export type Me = {
@@ -47,14 +48,14 @@ export type ExerciseSummary = {
 
 export type Section = { title: string; exercises: ExerciseSummary[] };
 
-export type TrackSummary = { id: string; title: string; duration_sec: number };
+export type TrackSummary = { id: string; title: string; duration_sec: number | null };
 
 export type VideoSummary = {
   id: number;
   unit: number;
   kind: "opener" | "main";
   title: string;
-  duration_sec: number;
+  duration_sec: number | null;
 };
 
 /** GET /books/{book_id}/units/{unit}: no answers here. */
@@ -118,3 +119,15 @@ export type Teacher = {
   is_active: boolean;
   created_at: string; // UTC ISO date
 };
+
+/** One page image of a book (WebP, ~1600 px wide), in PDF order. */
+export type BookPage = {
+  index: number; // order in the PDF, from 1
+  page: number | null; // printed page number, same numbering as exercise `page`; null on covers
+  width: number;
+  height: number;
+  image_url: string; // signed like stream_url: same URL for an hour, valid at least 2 hours
+};
+
+/** GET /books/{book_id}/pages */
+export type BookPages = { book_id: string; pages: BookPage[] };

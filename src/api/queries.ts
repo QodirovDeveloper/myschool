@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import { LESSON_LEVELS, type Book, type ExerciseDetail, type Lesson, type LessonSummary, type Level, type Me, type Teacher, type Track, type UnitDetail, type UnitSummary, type Video } from "./types";
+import { LESSON_LEVELS, type Book, type BookPages, type ExerciseDetail, type Lesson, type LessonSummary, type Level, type Me, type Teacher, type Track, type UnitDetail, type UnitSummary, type Video } from "./types";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -83,6 +83,15 @@ export const videoQuery = (videoId: number) =>
   queryOptions({
     queryKey: ["videos", videoId],
     queryFn: () => api<Video>(`/videos/${videoId}`),
+    staleTime: STREAM_STALE,
+    gcTime: STREAM_GC,
+  });
+
+// Page images are signed like stream_url: same cache rules.
+export const pagesQuery = (bookId: string) =>
+  queryOptions({
+    queryKey: ["books", bookId, "pages"],
+    queryFn: () => api<BookPages>(`/books/${enc(bookId)}/pages`),
     staleTime: STREAM_STALE,
     gcTime: STREAM_GC,
   });

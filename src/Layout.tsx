@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { logout } from "./api/client";
 import { queryClient, useMe } from "./api/queries";
@@ -11,6 +11,22 @@ export function Layout() {
   const me = useMe();
   const { pathname } = useLocation();
   const name = me.data?.full_name || me.data?.username || "";
+
+  // After the first screen: fetch the pages teachers open next, when the PC is idle.
+  useEffect(() => {
+    const load = () => {
+      void import("./pages/UnitsPage");
+      void import("./pages/UnitPage");
+    };
+    // Older e-board browsers may lack requestIdleCallback.
+    const w = window as Window & { requestIdleCallback?: Window["requestIdleCallback"] };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(load, { timeout: 5000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(load, 2000);
+    return () => clearTimeout(id);
+  }, []);
 
   async function handleLogout() {
     await logout();
@@ -76,7 +92,9 @@ export function Layout() {
         <main className="page">
           {/* Keyed by page: a crash on one page doesn't stick after navigating away. */}
           <ErrorBoundary key={pathname}>
-            <Outlet />
+            <Suspense fallback={<p className="muted">Loading…</p>}>
+              <Outlet />
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>

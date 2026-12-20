@@ -58,11 +58,21 @@ export function UnitsPage() {
               {book.transcripts_available && <span className="chip">Transcripts</span>}
             </p>
           )}
-          {book && LESSON_LEVELS.includes(book.level) && (
-            <Link className="btn btn-primary" to={`/lessons/${book.level}`}>
-              <Icon name="calendar" size={20} />
-              Lesson plans
-            </Link>
+          {book && (book.pages_available || LESSON_LEVELS.includes(book.level)) && (
+            <div className="row-actions">
+              {book.pages_available && (
+                <Link className="btn btn-primary" to={`/books/${book.id}/read`}>
+                  <Icon name="book" size={20} />
+                  Open book
+                </Link>
+              )}
+              {LESSON_LEVELS.includes(book.level) && (
+                <Link className={book.pages_available ? "btn" : "btn btn-primary"} to={`/lessons/${book.level}`}>
+                  <Icon name="calendar" size={20} />
+                  Lesson plans
+                </Link>
+              )}
+            </div>
           )}
         </div>
       </header>

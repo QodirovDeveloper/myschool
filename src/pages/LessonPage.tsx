@@ -74,10 +74,18 @@ function LessonView({ level, number }: { level: string; number: number }) {
 }
 
 function LessonInfo({ lesson }: { lesson: Lesson }) {
-  const pages: [string, string | null][] = [
-    ["Student's Book", lesson.sb_pages],
-    ["Teacher's Book", lesson.tb_pages],
-    ["Workbook homework", lesson.wb_homework_pages],
+  const books = useBooks().data;
+  const hasPages = (id: string) => books?.find((b) => b.id === id)?.pages_available ?? false;
+  // "9-15" → open the book at page 9 (Teacher's Book pages are not in the system).
+  const readerLink = (bookId: string, range: string | null, unit?: number) => {
+    const first = parseInt(range ?? "", 10);
+    if (!range || Number.isNaN(first) || !hasPages(bookId)) return null;
+    return `/books/${bookId}/read?${unit ? `unit=${unit}&` : ""}page=${first}`;
+  };
+  const pages: [string, string | null, string | null][] = [
+    ["Student's Book", lesson.sb_pages, readerLink(`${lesson.level}-sb`, lesson.sb_pages, lesson.unit)],
+    ["Teacher's Book", lesson.tb_pages, null],
+    ["Workbook homework", lesson.wb_homework_pages, readerLink(`${lesson.level}-wb`, lesson.wb_homework_pages)],
   ];
   return (
     <section className="lesson-info">
@@ -88,10 +96,18 @@ function LessonInfo({ lesson }: { lesson: Lesson }) {
       <dl className="lesson-pages">
         {pages
           .filter(([, value]) => value)
-          .map(([label, value]) => (
+          .map(([label, value, href]) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd>p. {value}</dd>
+              <dd>
+                {href ? (
+                  <Link className="page-link" to={href} title="Open these pages of the book">
+                    <Icon name="book" size={20} />p. {value}
+                  </Link>
+                ) : (
+                  <>p. {value}</>
+                )}
+              </dd>
             </div>
           ))}
       </dl>
@@ -150,6 +166,7 @@ function LessonMaterials({ lesson }: { lesson: Lesson }) {
         videos={videos}
         answersAvailable={book?.answers_available ?? true}
         scope="lesson"
+        readerUnit={book?.pages_available ? lesson.unit : undefined}
       />
     </>
   );

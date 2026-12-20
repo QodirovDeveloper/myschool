@@ -1,5 +1,8 @@
 # Backend uchun vazifalar (frontend tomonidan)
 
+Holat (2026-12-20): backend 1–6-bandlarni bajardi, javobi: `docs/FRONTEND_TASKS.uz.md`.
+8-band (Class Code, Kids, My Reading Book, HTML testlar) qaror kutmoqda.
+
 Sana: 2026-12-20. Ustozlar qismi frontendda tayyor: login, kitoblar, unitlar, mashqlar va
 javoblar, audio va transkript, video, dars rejalari, admin (ustozlar). Quyidagilar backend
 tomonida kerak.
@@ -117,3 +120,18 @@ server {
 - **Kids darajasi**: kitoblar, audio, video.
 
 Frontend bu qismlarni endpointlar tayyor bo'lgach quradi.
+
+## 9. Frontend javobi (FRONTEND_TASKS.uz.md bo'yicha, 2026-12-20)
+
+- Kitob betlari qo'shildi: unit va dars sahifalaridan, mashqdagi `p. N` dan bet ochiladi; oldingi /
+  keyingi bet (tugma, klaviatura, barmoq bilan surish), "bet raqamiga o'tish", faqat ochiq bet va
+  ikki qo'shnisi yuklanadi, `width`/`height` bilan joy oldindan ajratiladi, 403 da linklar qayta olinadi.
+  Bet yonida shu betdagi mashqlar (Play, javob). `thumb_url` hozircha kerak emas.
+- `note: "The answers are in the audioscript of track X"`: javob o'rnida shu trek transkripti ochiladi.
+- **Iltimos:** bunday mashqlarning ko'pida `has_answers: false` (masalan, `elementary-sb` unit 1:
+  9229, 9231, 9237, 9241, 9261). Shuning uchun "Show answer" tugmasi chiqmaydi; hozircha frontend
+  ularga "Notes" tugmasini qo'ydi. `has_answers: true` qilsangiz yoki `ExerciseSummary` ga `has_note`
+  qo'shsangiz, ustoz javob tugmasini ko'radi.
+- Hajm (`npm run build`, gzip): birinchi ochilishdagi JS ~109 KB (chegara 150 KB), CSS ~5 KB
+  (chegara 30 KB). Sahifalar alohida bo'laklarda (admin sahifasi ~3 KB, ustozga yuklanmaydi).
+- Lighthouse va e-board'dagi sinov hali qilinmadi; frontend domeni hali tanlanmagan.

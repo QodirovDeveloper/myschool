@@ -17,6 +17,9 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
   const unitsPath = `/books/${bookId}`;
 
   const notFound = !valid || (error instanceof ApiError && error.status === 404);
+  // Open the book where this unit starts (exercise pages are section start pages).
+  const firstPage = unit?.sections.flatMap((s) => s.exercises).find((e) => e.page !== null)?.page;
+  const readerPath = `${unitsPath}/read?unit=${number}${firstPage ? `&page=${firstPage}` : ""}`;
 
   return (
     <>
@@ -35,6 +38,12 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
           <Link className="btn" to={`${unitsPath}/units/${number + 1}`}>
             Unit {number + 1}
             <Icon name="arrowRight" size={20} />
+          </Link>
+        )}
+        {valid && book?.pages_available && (
+          <Link className="btn btn-primary nav-end" to={readerPath}>
+            <Icon name="book" size={20} />
+            Open book
           </Link>
         )}
       </nav>
@@ -67,6 +76,7 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
           videos={unit.videos}
           answersAvailable={book?.answers_available ?? true}
           scope="unit"
+          readerUnit={book?.pages_available ? number : undefined}
           allAnswersPath={
             (book?.answers_available ?? true) && unit.sections.some((s) => s.exercises.some((e) => e.has_answers))
               ? `${unitsPath}/units/${number}/answers`

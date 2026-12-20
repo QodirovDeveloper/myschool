@@ -20,7 +20,11 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `src/api/types.ts`: API shapes, `LEVELS` order. `src/covers.ts`: book ids that have a cover.
 - `src/auth/`: `useSignedIn`, `RequireAuth`. `src/Layout.tsx`: top bar (Teachers link for admins,
   Full screen, Log out) and a per-page `ErrorBoundary`.
+- `src/App.tsx`: only Login and Books are in the first bundle; other pages are `React.lazy` chunks
+  (Layout prefetches Units/Unit when idle). Budget from the backend: first-load JS ≤ 150 KB gzip, CSS ≤ 30 KB.
 - `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`), `LessonsIndexPage` (`/lessons`),
+  `BookReaderPage` (`/books/:bookId/read?page=N|index=N&unit=N`: page images, ±1 neighbours preloaded,
+  "On this page" exercises of the unit; exercise `page` = section start page),
   `UnitPage` (`/books/:bookId/units/:unit`),
   `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `LessonsPage` (`/lessons/:level`),
   `LessonPage` (`/lessons/:level/:number`), `AdminTeachersPage` (`/admin/teachers`, admin only).
@@ -28,7 +32,8 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Lessons (Beginner–Intermediate, `LESSON_LEVELS`) give ids only: `LessonPage` filters its SB unit
   (`GET /books/<level>-sb/units/<unit>`) by those ids, so answers still load only on demand.
 - `src/unit/Materials.tsx`: exercises + videos + tracks + audio bar, shared by unit and lesson pages.
-- `src/unit/`: `Exercises` (answers fetched on "Show answer"), `Listening` (track list + the one
+- `src/unit/`: `Exercises` (answers fetched on "Show answer"; exercises with `has_answers: false` get "Notes":
+  note + Teacher's notes; a note "answers are in the audioscript of track X" shows that transcript), `Listening` (track list + the one
   sticky `AudioBar`: transcript, −5 s, Restart), `Videos` (one player, opens without autoplay).
 - `src/media/MediaPlayer.tsx`: the only `<audio>`/`<video>`: renews an expired signed URL on
   `error` and resumes, "Try again" + auto retry on `online`; starting one pauses the others.
@@ -48,13 +53,15 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 
 ## Stack
 - Vite + React + TypeScript + TanStack Query + React Router (`react-router` package).
-- Light UI, plain CSS in `src/index.css`, big touch targets (56 px), no animations, no blur filters.
+- Light UI, plain CSS in `src/index.css`, big touch targets (56 px), no animations, no blur filters,
+  shadows only on a few big elements (weak e-board GPUs). Never `fetch(..., { cache: "no-store" })`.
 - Minimal dependencies: ask before adding one.
 
 ## Docs (read only when the task needs them)
 - `docs/FRONTEND_GUIDE.uz.md`: full API guide (endpoints, JSON shapes, auth code, admin). Read before writing API code.
 - `docs/online_kitob_platformasi_reja.txt`: product plan.
 - `docs/BACKEND_TASKS.uz.md`: what we asked the backend for (book pages endpoint, data fixes, CORS, deploy).
+- `docs/FRONTEND_TASKS.uz.md`: the backend's answer and rules for us (size budget, pages, cache, data notes).
 
 ## API rules that are easy to get wrong
 - `Authorization: Bearer <access>` on every call except login/refresh. Access token 60 min, refresh 7 days.
@@ -71,8 +78,10 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Admin pages only when `GET /auth/me` returns `role: "admin"`.
 
 ## Not in the API: don't invent endpoints, ask
-The plan wants student Class Code login, PDF book pages, My Reading Book, HTML tests and a Kids level.
+The plan wants student Class Code login, My Reading Book, HTML tests and a Kids level.
 The backend has none of them, and its levels are `beginner` … `advanced`, not "Level 1–5".
+Class Code: don't build until the manager approves (the site is teacher-only for now).
+Book pages exist: `GET /books/{id}/pages` (`pages_available` on books); ask for `thumb_url` before any page list.
 
 ## Working rules
 - Stay inside this folder. The parent folder is a notes vault with other projects:
