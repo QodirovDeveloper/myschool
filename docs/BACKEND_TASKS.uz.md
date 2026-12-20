@@ -56,7 +56,7 @@ yangi juftlikni qaytaring. 30 soniyadan keyin odatdagidek rad eting.
 
 ## 4. Ma'lumotlardagi xatolar
 
-Topilganlari (faqat ikkita unit tekshirildi):
+Topilganlari (faqat uchta unit ko'rildi):
 
 | Joy | Muammo |
 |---|---|
@@ -64,6 +64,7 @@ Topilganlari (faqat ikkita unit tekshirildi):
 | `elementary-sb`, unit 1 | Bo'lim nomi `"M Thank you."` (transkript qatori), bo'limning birinchi mashqi: id `2393` |
 | `beginner-sb`, unit 1 | Bo'lim nomi `"the students do the activity."`, birinchi mashqi: id `1920` |
 | Exercise `2372` (`elementary-sb`, unit 1, "Hello!", 2-mashq) | Javob matnida transkript bor: "e 1.3 Meeting people C = Cathy D = Dan ..." |
+| `elementary-sb`, unit 3 | Bo'lim nomi `"on p32.)"` (matn bo'lagi); track `3.3` nomi o'rnida Teacher's Book jumlasi: "When students have completed the text, play the" |
 | Ko'p treklar | `title` bo'sh: `beginner-sb` unit 1 da 12 tadan 10 tasi, `elementary-sb` unit 1 da 1.1, 1.2, 1.6, 1.7, 1.10. Kitobda nomi bo'lsa to'ldiring, bo'lmasa bo'sh qolsin (frontend faqat raqamni ko'rsatadi). |
 
 Butun bazani bir marta skript bilan tekshirib chiqing:

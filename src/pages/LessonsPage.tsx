@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { useLessons } from "../api/queries";
 import { LESSON_LEVELS, type Level, type LessonSummary } from "../api/types";
 import { levelName } from "../format";
+import { Icon } from "../ui/Icon";
 
 export function LessonsPage() {
   const { level = "" } = useParams();
@@ -17,11 +18,16 @@ export function LessonsPage() {
   return (
     <>
       <nav className="unit-nav">
-        <Link className="btn btn-back" to="/">
-          ← Books
+        <Link className="btn btn-back" to="/lessons">
+          <Icon name="arrowLeft" size={20} />
+          All levels
         </Link>
       </nav>
-      <h1>{known ? `${levelName(level as Level)} lesson plans` : "Lesson plans"}</h1>
+      <p className="eyebrow">
+        <span className="dot" />
+        Lesson plans
+      </p>
+      <h1>{known ? levelName(level as Level) : "Lesson plans"}</h1>
 
       {!known || (error instanceof ApiError && error.status === 404) ? (
         <p className="error-box">There are no lesson plans for this level.</p>

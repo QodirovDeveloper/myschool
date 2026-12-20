@@ -3,7 +3,9 @@ import { ApiError } from "../api/client";
 import { useBooks, useUnits } from "../api/queries";
 import { LESSON_LEVELS, type UnitSummary } from "../api/types";
 import { coverUrl } from "../covers";
-import { unitTitle } from "../format";
+import { levelName, PART_NAME, unitTitle } from "../format";
+import { Cover } from "../ui/Cover";
+import { Icon } from "../ui/Icon";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -27,27 +29,43 @@ export function UnitsPage() {
   const { bookId = "" } = useParams();
   const book = useBooks().data?.find((b) => b.id === bookId);
   const { data: units, error, isPending, refetch } = useUnits(bookId);
-  const cover = coverUrl(bookId);
 
   return (
     <>
       <nav className="unit-nav">
         <Link className="btn btn-back" to="/">
-          ← Books
+          <Icon name="arrowLeft" size={20} />
+          All books
         </Link>
-        {book && LESSON_LEVELS.includes(book.level) && (
-          <Link className="btn" to={`/lessons/${book.level}`}>
-            Lesson plans
-          </Link>
-        )}
       </nav>
-      <div className="book-head">
-        {cover && <img className="cover cover-small" src={cover} alt="" width={90} height={126} />}
-        <div>
+
+      <header className="book-hero">
+        {book && <Cover src={coverUrl(book.id)} level={book.level} part={book.part} />}
+        <div className="book-hero-text">
+          {book && (
+            <p className="eyebrow">
+              <span className="dot" />
+              {levelName(book.level)} · {PART_NAME[book.part]}
+            </p>
+          )}
           <h1>{book?.title ?? bookId}</h1>
-          {book && !book.answers_available && <p className="muted">Answers are not added for this book yet.</p>}
+          {book && (
+            <p className="book-meta">
+              <span className="chip">{book.units_count} units</span>
+              <span className={book.answers_available ? "chip" : "chip chip-off"}>
+                {book.answers_available ? "Answers" : "No answers yet"}
+              </span>
+              {book.transcripts_available && <span className="chip">Transcripts</span>}
+            </p>
+          )}
+          {book && LESSON_LEVELS.includes(book.level) && (
+            <Link className="btn btn-primary" to={`/lessons/${book.level}`}>
+              <Icon name="calendar" size={20} />
+              Lesson plans
+            </Link>
+          )}
         </div>
-      </div>
+      </header>
 
       {isPending && <p className="muted">Loading units…</p>}
 

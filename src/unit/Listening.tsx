@@ -4,6 +4,7 @@ import { freshTrackUrl, trackQuery } from "../api/queries";
 import type { TrackSummary } from "../api/types";
 import { duration } from "../format";
 import { MediaPlayer } from "../media/MediaPlayer";
+import { Icon } from "../ui/Icon";
 
 type ListProps = {
   tracks: TrackSummary[];
@@ -25,6 +26,9 @@ export function TrackList({ tracks, currentId, onPlay }: ListProps) {
           >
             <span className="track-id">{track.id}</span>
             <span className="media-title">{track.title}</span>
+            <span className="row-icon">
+              <Icon name="play" size={16} />
+            </span>
             <span className="muted">{duration(track.duration_sec)}</span>
           </button>
         </li>
@@ -82,6 +86,7 @@ export function AudioBar({ bookId, trackId, onClose }: BarProps) {
               −5 s
             </button>
             <button type="button" className="btn" onClick={restart}>
+              <Icon name="restart" size={20} />
               Restart
             </button>
           </>
@@ -93,11 +98,12 @@ export function AudioBar({ bookId, trackId, onClose }: BarProps) {
             aria-pressed={showTranscript}
             onClick={() => setShowTranscript(!showTranscript)}
           >
+            <Icon name="text" size={20} />
             {showTranscript ? "Hide transcript" : "Transcript"}
           </button>
         )}
-        <button type="button" className="btn" aria-label="Close player" onClick={onClose}>
-          ✕
+        <button type="button" className="btn btn-icon" aria-label="Close player" onClick={onClose}>
+          <Icon name="close" size={20} />
         </button>
       </div>
     </div>

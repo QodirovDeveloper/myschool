@@ -20,7 +20,7 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `src/api/types.ts`: API shapes, `LEVELS` order. `src/covers.ts`: book ids that have a cover.
 - `src/auth/`: `useSignedIn`, `RequireAuth`. `src/Layout.tsx`: top bar (Teachers link for admins,
   Full screen, Log out) and a per-page `ErrorBoundary`.
-- `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`),
+- `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`), `LessonsIndexPage` (`/lessons`),
   `UnitPage` (`/books/:bookId/units/:unit`),
   `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `LessonsPage` (`/lessons/:level`),
   `LessonPage` (`/lessons/:level/:number`), `AdminTeachersPage` (`/admin/teachers`, admin only).
@@ -37,9 +37,18 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp` (no API yet).
   Advanced has no cover: text placeholder.
 
+## Design
+- Brand: primary `#D20302`, secondary `#FFFFFF` (tokens at the top of `src/index.css`). Book covers keep
+  their own pink; `src/ui/Cover.tsx` draws a matching cover when there is no image (Advanced).
+- Logo: `src/ui/Logo.tsx`, mark traced from the brand logo (white on red; maroon `#821725` favicon).
+  Icons: `src/ui/Icon.tsx`.
+- Shell (`Layout.tsx`): red sidebar (collapses to icons under 1180 px, logout always visible),
+  Students/Kids switch (Kids and Tests show "Soon": not in the API), Ctrl+K search (`src/ui/SearchBox.tsx`).
+- Books page = shelves (Student's Book, Workbook, My Reading Book "Soon"), one column per level.
+
 ## Stack
 - Vite + React + TypeScript + TanStack Query + React Router (`react-router` package).
-- Light UI, plain CSS in `src/index.css`, big touch targets (56 px), no animations.
+- Light UI, plain CSS in `src/index.css`, big touch targets (56 px), no animations, no blur filters.
 - Minimal dependencies: ask before adding one.
 
 ## Docs (read only when the task needs them)

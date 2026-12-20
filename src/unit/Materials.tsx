@@ -4,6 +4,7 @@ import type { Section, TrackSummary, VideoSummary } from "../api/types";
 import { Exercises } from "./Exercises";
 import { AudioBar, TrackList } from "./Listening";
 import { Videos } from "./Videos";
+import { Icon } from "../ui/Icon";
 
 type Props = {
   bookId: string; // tracks are fetched per book
@@ -27,6 +28,7 @@ export function Materials({ bookId, sections, tracks, videos, answersAvailable, 
             <h2>Exercises</h2>
             {allAnswersPath && (
               <Link className="btn" to={allAnswersPath}>
+                <Icon name="eye" size={20} />
                 All answers
               </Link>
             )}

@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useBooks, useUnit } from "../api/queries";
 import { Materials } from "../unit/Materials";
+import { Icon } from "../ui/Icon";
 
 export function UnitPage() {
   const { bookId = "", unit = "" } = useParams();
@@ -21,21 +22,27 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
     <>
       <nav className="unit-nav">
         <Link className="btn btn-back" to={unitsPath}>
-          ← All units
+          <Icon name="arrowLeft" size={20} />
+          All units
         </Link>
         {valid && number > 1 && (
           <Link className="btn" to={`${unitsPath}/units/${number - 1}`}>
-            ← Unit {number - 1}
+            <Icon name="arrowLeft" size={20} />
+            Unit {number - 1}
           </Link>
         )}
         {valid && book && number < book.units_count && (
           <Link className="btn" to={`${unitsPath}/units/${number + 1}`}>
-            Unit {number + 1} →
+            Unit {number + 1}
+            <Icon name="arrowRight" size={20} />
           </Link>
         )}
       </nav>
 
-      <p className="muted">{book?.title ?? bookId}</p>
+      <p className="eyebrow">
+        <span className="dot" />
+        {book?.title ?? bookId}
+      </p>
       <h1>
         Unit {valid ? number : "?"}
         {unit?.title ? `: ${unit.title}` : ""}

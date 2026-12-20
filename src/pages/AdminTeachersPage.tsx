@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { api, ApiError } from "../api/client";
 import { queryClient, teachersKey, useMe, useTeachers } from "../api/queries";
 import type { Teacher } from "../api/types";
+import { Icon } from "../ui/Icon";
 
 // Rules from the API guide (section 7).
 const USERNAME_RE = /^[A-Za-z0-9._-]{3,50}$/;
@@ -33,10 +34,17 @@ function Teachers({ meId }: { meId: number }) {
   return (
     <>
       <div className="level-head">
-        <h1>Teachers</h1>
+        <div>
+          <p className="eyebrow">
+            <span className="dot" />
+            Administration
+          </p>
+          <h1>Teachers</h1>
+        </div>
         {!adding && (
           <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
-            + Add teacher
+            <Icon name="plus" size={20} />
+            Add teacher
           </button>
         )}
       </div>

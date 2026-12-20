@@ -1,27 +1,46 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useBooks } from "../api/queries";
-import { LESSON_LEVELS, LEVELS, type Book } from "../api/types";
-import { coverUrl } from "../covers";
-import { levelName, PART_NAME } from "../format";
+import { LEVELS, type Book } from "../api/types";
+import { coverUrl, readingCoverUrl } from "../covers";
+import { levelName } from "../format";
+import { Cover } from "../ui/Cover";
+import { Icon, type IconName } from "../ui/Icon";
 
-function BookCard({ book }: { book: Book }) {
-  const cover = coverUrl(book.id);
+type ShelfProps = {
+  id: string;
+  icon: IconName;
+  title: string;
+  subtitle: string;
+  soon?: boolean;
+  children: ReactNode;
+};
+
+/** One row of the shelf: label on the left, covers in level order (columns line up across rows). */
+function Shelf({ id, icon, title, subtitle, soon, children }: ShelfProps) {
   return (
-    <Link className="book" to={`/books/${book.id}`}>
-      {cover ? (
-        <img className="cover" src={cover} alt="" width={180} height={252} loading="lazy" decoding="async" />
-      ) : (
-        <div className="cover cover-placeholder" aria-hidden="true">
-          <span>{levelName(book.level)}</span>
-          <span>{PART_NAME[book.part]}</span>
+    <section className="shelf" aria-labelledby={id}>
+      <div className="shelf-label">
+        <span className="shelf-icon">
+          <Icon name={icon} size={30} />
+        </span>
+        <div>
+          <h2 id={id}>
+            {title}
+            {soon && <span className="soon soon-light">Soon</span>}
+          </h2>
+          <p>{subtitle}</p>
         </div>
-      )}
-      <h3>{book.title}</h3>
-      <p className="muted">
-        {book.units_count} units
-        {book.answers_available && " · answers"}
-        {book.transcripts_available && " · transcripts"}
-      </p>
+      </div>
+      <div className="shelf-books">{children}</div>
+    </section>
+  );
+}
+
+function BookLink({ book }: { book: Book }) {
+  return (
+    <Link className="cover-link" to={`/books/${book.id}`} title={book.title}>
+      <Cover src={coverUrl(book.id)} level={book.level} part={book.part} />
     </Link>
   );
 }
@@ -29,44 +48,58 @@ function BookCard({ book }: { book: Book }) {
 export function BooksPage() {
   const { data: books, error, isPending, refetch } = useBooks();
 
-  if (isPending) return <p className="muted">Loading books…</p>;
-  if (error) {
-    return (
-      <div className="error-box" role="alert">
-        <p>Could not load the books: {error.message}</p>
-        <button type="button" className="btn" onClick={() => refetch()}>
-          Try again
-        </button>
-      </div>
-    );
-  }
-
-  const order = (b: Book) => (b.part === "sb" ? 0 : 1);
-  const groups = LEVELS.map((level) => ({
-    level,
-    books: books.filter((b) => b.level === level).sort((a, b) => order(a) - order(b)),
-  })).filter((g) => g.books.length > 0);
+  const byPart = (part: Book["part"]) =>
+    LEVELS.map((level) => books?.find((b) => b.level === level && b.part === part) ?? null);
 
   return (
     <>
-      <h1>Books</h1>
-      {groups.map(({ level, books }) => (
-        <section key={level} className="level">
-          <div className="level-head">
-            <h2>{levelName(level)}</h2>
-            {LESSON_LEVELS.includes(level) && (
-              <Link className="btn" to={`/lessons/${level}`}>
-                Lesson plans
-              </Link>
+      <header className="page-head">
+        <p className="eyebrow">
+          <span className="dot" />
+          English books
+        </p>
+        <h1 className="display">
+          Select <span className="accent">Book</span>
+        </h1>
+        <p className="lead">Choose a book to open its units, audio, video and answers.</p>
+      </header>
+
+      {isPending ? (
+        <p className="muted">Loading books…</p>
+      ) : error ? (
+        <div className="error-box" role="alert">
+          <p>Could not load the books: {error.message}</p>
+          <button type="button" className="btn" onClick={() => refetch()}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <>
+          <Shelf id="shelf-sb" icon="book" title="Student's Book" subtitle="Learn with confidence">
+            {byPart("sb").map((book, i) =>
+              book ? <BookLink key={book.id} book={book} /> : <span key={i} className="cover-slot" />,
             )}
-          </div>
-          <div className="book-grid">
-            {books.map((book) => (
-              <BookCard key={book.id} book={book} />
-            ))}
-          </div>
-        </section>
-      ))}
+          </Shelf>
+          <Shelf id="shelf-wb" icon="pencil" title="Workbook" subtitle="Practice more effectively">
+            {byPart("wb").map((book, i) =>
+              book ? <BookLink key={book.id} book={book} /> : <span key={i} className="cover-slot" />,
+            )}
+          </Shelf>
+          {/* Not in the API yet: covers only, not clickable. */}
+          <Shelf id="shelf-reading" icon="layers" title="My Reading Book" subtitle="Read and enjoy" soon>
+            {LEVELS.map((level) => {
+              const src = readingCoverUrl(level);
+              return src ? (
+                <span key={level} className="cover-link is-soon" title={`My Reading Book ${levelName(level)}: coming soon`}>
+                  <Cover src={src} level={level} part="reading" />
+                </span>
+              ) : (
+                <span key={level} className="cover-slot" />
+              );
+            })}
+          </Shelf>
+        </>
+      )}
     </>
   );
 }

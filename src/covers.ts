@@ -10,3 +10,9 @@ const COVERS = new Set([
 
 export const coverUrl = (bookId: string): string | null =>
   COVERS.has(bookId) ? `/covers/${bookId}.webp` : null;
+
+// My Reading Book covers (no books in the API yet: shown as "coming soon").
+const READING_COVERS = new Set(["beginner", "elementary", "pre-intermediate", "intermediate", "upper-intermediate"]);
+
+export const readingCoverUrl = (level: string): string | null =>
+  READING_COVERS.has(level) ? `/covers/${level}-reading.webp` : null;

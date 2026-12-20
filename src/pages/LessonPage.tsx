@@ -3,6 +3,8 @@ import { ApiError } from "../api/client";
 import { useBooks, useLesson, useLessons, useUnit } from "../api/queries";
 import { LESSON_LEVELS, type Lesson, type Level, type Section } from "../api/types";
 import { Materials } from "../unit/Materials";
+import { Icon } from "../ui/Icon";
+import { levelName } from "../format";
 
 export function LessonPage() {
   const { level = "", number = "" } = useParams();
@@ -22,20 +24,29 @@ function LessonView({ level, number }: { level: string; number: number }) {
     <>
       <nav className="unit-nav">
         <Link className="btn btn-back" to={listPath}>
-          ← All lessons
+          <Icon name="arrowLeft" size={20} />
+          All lessons
         </Link>
         {valid && number > 1 && (
           <Link className="btn" to={`${listPath}/${number - 1}`}>
-            ← Lesson {number - 1}
+            <Icon name="arrowLeft" size={20} />
+            Lesson {number - 1}
           </Link>
         )}
         {valid && hasNext && (
           <Link className="btn" to={`${listPath}/${number + 1}`}>
-            Lesson {number + 1} →
+            Lesson {number + 1}
+            <Icon name="arrowRight" size={20} />
           </Link>
         )}
       </nav>
 
+      {LESSON_LEVELS.includes(level as Level) && (
+        <p className="eyebrow">
+          <span className="dot" />
+          {levelName(level as Level)} lesson plan
+        </p>
+      )}
       <h1>
         Lesson {Number.isInteger(number) && number > 0 ? number : "?"}
         {lesson?.title ? `: ${lesson.title}` : ""}
@@ -71,7 +82,8 @@ function LessonInfo({ lesson }: { lesson: Lesson }) {
   return (
     <section className="lesson-info">
       <Link className="btn" to={`/books/${lesson.level}-sb/units/${lesson.unit}`}>
-        Open Unit {lesson.unit} →
+        Open Unit {lesson.unit}
+        <Icon name="arrowRight" size={20} />
       </Link>
       <dl className="lesson-pages">
         {pages

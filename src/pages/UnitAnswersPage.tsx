@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { useBooks, useUnitAnswers } from "../api/queries";
 import type { ExerciseDetail } from "../api/types";
 import { AnswerContent } from "../unit/Exercises";
+import { Icon } from "../ui/Icon";
 
 type Group = { title: string; exercises: ExerciseDetail[] };
 
@@ -32,10 +33,14 @@ export function UnitAnswersPage() {
     <>
       <nav className="unit-nav">
         <Link className="btn btn-back" to={`/books/${bookId}/units/${unit}`}>
-          ← Unit {valid ? number : ""}
+          <Icon name="arrowLeft" size={20} />
+          Unit {valid ? number : ""}
         </Link>
       </nav>
-      <p className="muted">{book?.title ?? bookId}</p>
+      <p className="eyebrow">
+        <span className="dot" />
+        {book?.title ?? bookId}
+      </p>
       <h1>Unit {valid ? number : "?"}: all answers</h1>
 
       {notFound ? (

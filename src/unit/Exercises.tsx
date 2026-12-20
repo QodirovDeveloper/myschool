@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useExercise } from "../api/queries";
 import type { ExerciseDetail, ExerciseSummary, Section } from "../api/types";
+import { Icon } from "../ui/Icon";
 
 type PlayTrack = (trackId: string) => void;
 
@@ -64,11 +65,13 @@ function ExerciseItem({ exercise, onPlayTrack }: { exercise: ExerciseSummary; on
         <span className="exercise-actions">
           {exercise.track_ids.map((trackId) => (
             <button key={trackId} type="button" className="btn btn-chip" onClick={() => onPlayTrack(trackId)}>
-              ▶ {trackId}
+              <Icon name="play" size={16} />
+              {trackId}
             </button>
           ))}
           {exercise.has_answers && (
-            <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <button type="button" className="btn btn-soft" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <Icon name="eye" size={20} />
               {open ? "Hide answer" : "Show answer"}
             </button>
           )}

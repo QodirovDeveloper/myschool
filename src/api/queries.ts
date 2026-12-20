@@ -23,11 +23,13 @@ export const useMe = () =>
 export const useBooks = () =>
   useQuery({ queryKey: ["books"], queryFn: () => api<Book[]>("/books") });
 
-export const useUnits = (bookId: string) =>
-  useQuery({
+export const unitsQuery = (bookId: string) =>
+  queryOptions({
     queryKey: ["books", bookId, "units"],
     queryFn: () => api<UnitSummary[]>(`/books/${enc(bookId)}/units`),
   });
+
+export const useUnits = (bookId: string) => useQuery(unitsQuery(bookId));
 
 export const useUnit = (bookId: string, unit: number) =>
   useQuery({

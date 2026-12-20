@@ -4,6 +4,7 @@ import { freshVideoUrl, videoQuery } from "../api/queries";
 import type { VideoSummary } from "../api/types";
 import { duration } from "../format";
 import { MediaPlayer } from "../media/MediaPlayer";
+import { Icon } from "../ui/Icon";
 
 const KIND_NAME: Record<VideoSummary["kind"], string> = { opener: "Opener", main: "Video" };
 
@@ -41,6 +42,9 @@ export function Videos({ videos }: { videos: VideoSummary[] }) {
             >
               <span className="video-kind">{KIND_NAME[video.kind]}</span>
               <span className="media-title">{video.title}</span>
+              <span className="row-icon">
+                <Icon name="play" size={16} />
+              </span>
               <span className="muted">{duration(video.duration_sec)}</span>
             </button>
           </li>
