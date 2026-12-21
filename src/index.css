@@ -507,6 +507,11 @@ p { margin: 0; }
 }
 .check-spot::after { content: ""; position: absolute; inset: -9px; }
 .check-spot:hover { background: var(--mint-700); }
+/* Video button over a printed video icon: a ring round the icon; the "Watch …" words to its
+   right are part of the button too */
+.video-spot { position: absolute; padding: 0; background: rgba(26, 29, 41, 0.12); border: 0; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); cursor: pointer; touch-action: manipulation; }
+.video-spot::after { content: ""; position: absolute; top: -12px; right: -420%; bottom: -12px; left: -12px; border-radius: 14px; }
+.video-spot:hover { background: rgba(26, 29, 41, 0.3); }
 
 /* The unit's videos above its first page */
 .unit-videos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }

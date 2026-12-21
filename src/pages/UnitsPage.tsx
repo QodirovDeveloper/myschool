@@ -40,7 +40,11 @@ export function UnitsPage() {
   const continueHere = last?.bookId === bookId && last.page !== null ? last : null;
   const tracks = units?.reduce((n, u) => n + u.tracks_count, 0) ?? 0;
   const videos = units?.reduce((n, u) => n + u.videos_count, 0) ?? 0;
-  const firstPage = index.firstPage.get(1);
+  // A unit's first printed page: its opener page where the tool found the openers (exact),
+  // else its first exercise page.
+  const openers = hotspots?.units;
+  const startPage = (unit: number) => (openers ? (openers[String(unit)]?.[1] ?? undefined) : index.firstPage.get(unit));
+  const firstPage = startPage(1);
   const readPath = `/books/${bookId}/read${firstPage ? `?unit=1&page=${firstPage}` : ""}`;
 
   return (
@@ -155,8 +159,8 @@ export function UnitsPage() {
       {units && (
         <div className="unit-cards">
           {units.map((u) => {
-            const from = index.firstPage.get(u.number);
-            const next = index.firstPage.get(u.number + 1);
+            const from = startPage(u.number);
+            const next = startPage(u.number + 1);
             return (
               <UnitCard
                 key={u.number}

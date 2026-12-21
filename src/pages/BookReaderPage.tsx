@@ -1,11 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, logout } from "../api/client";
 import { pagesQuery, queryClient, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
 import type { BookPage, Section, UnitDetail, VideoSummary } from "../api/types";
 import { duration, levelName, PART_NAME } from "../format";
-import { type Hotspot, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
+import { type Hotspot, type VideoSpot, unitOpeners, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
 import { saveLastVisit } from "../lib/lastVisit";
 import { useListened } from "../lib/listened";
 import { buildPageIndex } from "../lib/pageIndex";
@@ -38,7 +38,8 @@ export function BookReaderPage() {
   const book = useBooks().data?.find((b) => b.id === bookId);
   const pagesQ = useQuery(pagesQuery(bookId));
   const unitsQ = useUnits(bookId);
-  const hotspots = useHotspots(bookId).data ?? null;
+  const hotspotsQ = useHotspots(bookId);
+  const hotspots = hotspotsQ.data ?? null;
   const listened = useListened(bookId);
 
   // Books with exercises (SB Beginner–Intermediate): all units, to know each page's exercises.
@@ -53,8 +54,12 @@ export function BookReaderPage() {
 
   const pages = pagesQ.data?.pages ?? [];
 
-  // Unit → first PDF page index: from the exercises where there are some, else from the labels.
+  // Unit → first PDF page index: the unit opener pages where the tool found them (exact), else
+  // the first exercise page, else the first audio label.
   const starts = useMemo(() => {
+    if (hotspotsQ.isPending) return new Map<number, number>();
+    const openers = unitOpeners(hotspots);
+    if (openers.size > 0) return openers;
     const byPrinted = new Map(pages.map((p) => [p.page, p.index]));
     const fromExercises = new Map<number, number>();
     for (const [unit, printed] of index.firstPage) {
@@ -63,7 +68,7 @@ export function BookReaderPage() {
     }
     if (fromExercises.size > 0) return fromExercises;
     return hotspots ? unitStartsFromHotspots(hotspots) : new Map<number, number>();
-  }, [pages, index, hotspots]);
+  }, [pages, index, hotspots, hotspotsQ.isPending]);
 
   // Which unit: ?unit=, else the one holding the requested page.
   const wantIndex = Number(params.get("index")) || null;
@@ -100,7 +105,7 @@ export function BookReaderPage() {
   });
   const [trackId, setTrackId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [videoId, setVideoId] = useState<number | null>(null);
+  const [video, setVideo] = useState<VideoOpen | null>(null);
   const [headHidden, setHeadHidden] = useState(false);
   const scrolledFor = useRef<string | null>(null);
 
@@ -189,6 +194,15 @@ export function BookReaderPage() {
 
   const tracks = unitDetail?.tracks ?? [];
   const videos = unit ? (unitDetail?.videos ?? []) : [];
+  // Videos whose printed icon was found get a button on the page (tools/hotspots/videos.js);
+  // the others get a card above the unit's first page.
+  const kindsOnPages = useMemo(() => {
+    const kinds = new Set<VideoSummary["kind"]>();
+    for (const list of Object.values(hotspots?.videos ?? {})) for (const s of list) if (s[1] === unit) kinds.add(s[0]);
+    return kinds;
+  }, [hotspots, unit]);
+  const cardVideos = videos.filter((v) => !kindsOnPages.has(v.kind));
+  const openVideoSpot = useCallback((u: number, kind: VideoSummary["kind"]) => setVideo({ unit: u, kind }), []);
   const answers = unitDetail ? unitDetail.sections.flatMap((s) => s.exercises).filter((e) => e.has_answers).length : 0;
   const prevUnit = unit && starts.has(unit - 1) ? unit - 1 : null;
   const nextUnit = unit && starts.has(unit + 1) ? unit + 1 : null;
@@ -273,7 +287,7 @@ export function BookReaderPage() {
                 key={`video-${v.id}`}
                 type="button"
                 className="chip-video"
-                onClick={() => setVideoId(v.id)}
+                onClick={() => setVideo({ unit: v.unit, id: v.id })}
                 title={v.title ? `Video: ${v.title}` : "Video"}
               >
                 <Icon name="film" size={16} />
@@ -317,7 +331,7 @@ export function BookReaderPage() {
         </div>
       ) : (
         <main className="reader-column" style={{ maxWidth: width }}>
-          {videos.length > 0 && <UnitVideos videos={videos} onPlay={setVideoId} />}
+          {cardVideos.length > 0 && <UnitVideos videos={cardVideos} onPlay={(v) => setVideo({ unit: v.unit, id: v.id })} />}
           {shown.map((p, i) => (
             <PageView
               key={p.index}
@@ -325,6 +339,8 @@ export function BookReaderPage() {
               i={i}
               near={Math.abs(i - current) <= NEAR}
               spots={hotspots?.pages[String(p.index)] ?? null}
+              videoSpots={hotspots?.videos?.[String(p.index)] ?? null}
+              onVideo={openVideoSpot}
               sections={p.page !== null ? (index.byPage.get(p.page)?.sections ?? null) : null}
               bookId={bookId}
               activeTrack={trackId}
@@ -346,19 +362,28 @@ export function BookReaderPage() {
         <PlayerBar key={trackId} bookId={bookId} trackId={trackId} unit={unitOfTrack(trackId)} onClose={() => setTrackId(null)} />
       )}
       {sheet && <AnswerSheet key={sheet.id} exerciseId={sheet.id} title={sheet.title} onClose={() => setSheet(null)} />}
-      {videoId !== null && videos.length > 0 && (
-        <VideoSheet videos={videos} startId={videoId} unit={unit} onClose={() => setVideoId(null)} />
-      )}
+      {video && <ReaderVideoSheet bookId={bookId} open={video} onClose={() => setVideo(null)} />}
     </div>
   );
 }
 
-/** The unit's videos above its first page (the opener belongs to the unit's first page). */
-function UnitVideos({ videos, onPlay }: { videos: VideoSummary[]; onPlay: (id: number) => void }) {
+/** A video to open: by id (chips, cards) or by kind (a printed icon knows its unit and kind). */
+type VideoOpen = { unit: number; id?: number; kind?: VideoSummary["kind"] };
+
+/** The video panel for any unit's video (a printed icon may name a unit other than the open one). */
+function ReaderVideoSheet({ bookId, open, onClose }: { bookId: string; open: VideoOpen; onClose: () => void }) {
+  const videos = useUnit(bookId, open.unit).data?.videos;
+  if (!videos?.length) return null;
+  const start = videos.find((v) => (open.id !== undefined ? v.id === open.id : v.kind === open.kind)) ?? videos[0];
+  return <VideoSheet videos={videos} startId={start.id} unit={open.unit} onClose={onClose} />;
+}
+
+/** The unit's videos above its first page, where the printed icons were not found. */
+function UnitVideos({ videos, onPlay }: { videos: VideoSummary[]; onPlay: (v: VideoSummary) => void }) {
   return (
     <div className="unit-videos" role="group" aria-label="Videos of this unit">
       {videos.map((v) => (
-        <button key={v.id} type="button" className="video-card" onClick={() => onPlay(v.id)}>
+        <button key={v.id} type="button" className="video-card" onClick={() => onPlay(v)}>
           <span className="video-card-play" aria-hidden="true">
             <Icon name="play" size={22} />
           </span>
@@ -403,13 +428,16 @@ type PageViewProps = {
   listened: ReadonlySet<string>;
   onTrack: (id: string) => void;
   onAnswer: (s: Sheet) => void;
+  videoSpots: VideoSpot[] | null;
+  onVideo: (unit: number, kind: VideoSummary["kind"]) => void;
 };
 
 /**
- * One page: the image (only near the screen), audio buttons over its track labels and ✓ next to
- * the label of an exercise with answers. Exercises with answers but no label get a ✓ chip above.
+ * One page: the image (only near the screen), audio buttons over its track labels, ✓ next to
+ * the label of an exercise with answers and video buttons over the printed video icons.
+ * Exercises with answers but no label get a ✓ chip above.
  */
-const PageView = memo(function PageView({ page, i, near, spots, sections, bookId, activeTrack, listened, onTrack, onAnswer }: PageViewProps) {
+const PageView = memo(function PageView({ page, i, near, spots, sections, bookId, activeTrack, listened, onTrack, onAnswer, videoSpots, onVideo }: PageViewProps) {
   const checks: Check[] = [];
   const loose: Sheet[] = [];
   for (const s of sections ?? []) {
@@ -470,6 +498,18 @@ const PageView = memo(function PageView({ page, i, near, spots, sections, bookId
             >
               <Icon name="check" size={16} />
             </button>
+          ))}
+        {near &&
+          videoSpots?.map(([kind, unit, x, y, w, h]) => (
+            <button
+              key={`${kind}-${unit}`}
+              type="button"
+              className="video-spot"
+              style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
+              onClick={() => onVideo(unit, kind)}
+              aria-label={kind === "opener" ? `Play the Unit ${unit} opener video` : `Play the Unit ${unit} video`}
+              title="Video"
+            />
           ))}
         <span className="page-badge">{pageLabel(page)}</span>
       </div>

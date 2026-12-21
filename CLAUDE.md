@@ -59,15 +59,17 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Lesson plans (`LessonsPage`): one card per unit with its lessons. Admin: one row per teacher.
 - All answers (`UnitAnswersPage`): two answer cards side by side on wide screens.
 - Reader (`BookReaderPage`): one unit at a time, pages in a column scrolled up and down; the unit's page
-  range comes from the exercises (`lib/pageIndex.ts`) or, without exercises, from the audio labels
-  (`lib/hotspots.ts`); books with neither show all pages. Only the page on screen ±2 has an image.
+  range starts at its opener page (`units` in the hotspots file, Student's Books), else at its first
+  exercise page (`lib/pageIndex.ts`), else at its first audio label (`lib/hotspots.ts`); books with
+  none of these show all pages. Only the page on screen ±2 has an image.
   Audio buttons sit on the track labels of the page; ✓ sits left of the label of an exercise with
   answers (exercises with answers but no label get a ✓ chip above the page). ✓ opens
   `unit/AnswerSheet` (answers hidden until tapped, Show all). Player: `unit/PlayerBar` (−5 s, play,
   +5 s, seek, speed, repeat, transcript). Prev/next unit cards; header hides while scrolling down.
-  Videos: dark chips first in the header chip row and two video cards above the unit's first page;
-  both open `VideoSheet` over the book. The API has no position of the printed video icon, so
-  there is no button on the page itself yet.
+  Videos: a ringed button over each printed video icon ("▶ Watch the video introduction" on the
+  opener page, "▶ Watch a video …" later in the unit; the words next to it are part of the button),
+  plus dark chips first in the header chip row; all open `VideoSheet` over the book. A video whose
+  icon was not found gets a card above the unit's first page instead.
 - Design preview without a login (never type a password): `npm run dev`, then in the console
   `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")`; it answers
   the API calls with made-up data in that tab only; `window.__go(path)` moves without a reload.
@@ -76,6 +78,16 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   asked in docs/BACKEND_TASKS.uz.md §10). To regenerate: `npm run dev`, log in, then in the browser
   console: `tool = await import("/tools/hotspots/detect.js"); tool.start((await import("/src/api/client.ts")).api)`
   and watch `window.__hotspots`. `vite.config.ts` adds the dev-only `/media` proxy and `/__hotspots` save.
+- Video icon positions and unit openers (Student's Books): `videos: { <index>: [[kind, unit, x, y, w, h]] }`
+  and `units: { <unit>: [opener index, printed page] }` in the same files, made by
+  `tools/hotspots/videos.js` (finds the two printed icons by shape, any level colour; openers in page
+  order are units 1, 2, 3 …; "Watch a video" icons only in the lowest quarter of a page, one per unit;
+  Advanced prints no opener icon, so its 12 icons go to units 1–12 in page order). Checked against
+  the video titles. Found: every opener and main video of Beginner–Intermediate SB (Pre-Intermediate
+  unit 5's box is mid-page: card), Advanced's 12 main videos, Upper-Intermediate's openers and 6 of 12
+  main videos. Run it after detect.js (it keeps the labels): logged-in dev tab,
+  `tool = await import("/tools/hotspots/videos.js"); await tool.start((await import("/src/api/client.ts")).api)`,
+  progress in `window.__videos` (~5 min); `tool.inspect(api, bookId)` lists what it sees on each page.
 - Played tracks: `lib/listened.ts` (localStorage). Last book/page: `lib/lastVisit.ts`.
 - Logo: `src/ui/Logo.tsx`, traced from the brand logo (maroon `#821725` mark). Icons: `src/ui/Icon.tsx`.
 
