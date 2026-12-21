@@ -83,7 +83,7 @@ export function BookReaderPage() {
   const unit = Number(params.get("unit")) || (requestedIndex ? unitAt(requestedIndex) : null);
 
   // The unit's pages: from its start to the page before the next unit (the last unit gets a
-  // typical unit's length).
+  // typical unit's length, and at least its video icons).
   const range = useMemo<[number, number] | null>(() => {
     if (!unit || !starts.has(unit) || pages.length === 0) return null;
     const from = starts.get(unit)!;
@@ -91,9 +91,12 @@ export function BookReaderPage() {
     if (later.length) return [from, later[0] - 1];
     const lengths = unitStarts.slice(1).map(([, s], i) => s - unitStarts[i][1]);
     const typical = lengths.length ? lengths.sort((a, b) => a - b)[Math.floor(lengths.length / 2)] : 10;
-    return [from, Math.min(pages[pages.length - 1].index, from + typical - 1)];
+    const videoPages = Object.entries(hotspots?.videos ?? {})
+      .filter(([, list]) => list.some((s) => s[1] === unit))
+      .map(([index]) => Number(index));
+    return [from, Math.min(pages[pages.length - 1].index, Math.max(from + typical - 1, ...videoPages))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unit, starts, pages]);
+  }, [unit, starts, pages, hotspots]);
   const shown = range ? pages.filter((p) => p.index >= range[0] && p.index <= range[1]) : pages;
 
   const unitInfo = unitsQ.data?.find((u) => u.number === unit);
@@ -457,11 +460,21 @@ const PageView = memo(function PageView({ page, i, near, spots, sections, bookId
     seen.add(k);
     return true;
   });
+  // A spot without a size is a video the book does not print (Advanced's unit openers): its
+  // button goes above the page, like the ✓ of an exercise without a label.
+  const printed = videoSpots?.filter((s) => s[4] > 0) ?? [];
+  const unprinted = videoSpots?.filter((s) => s[4] === 0) ?? [];
 
   return (
     <section id={`pg-${page.index}`} data-i={i} className="book-page">
-      {loose.length > 0 && (
+      {(loose.length > 0 || unprinted.length > 0) && (
         <div className="page-tools">
+          {unprinted.map(([kind, unit]) => (
+            <button key={`${kind}-${unit}`} type="button" className="chip-video" onClick={() => onVideo(unit, kind)}>
+              <Icon name="play" size={16} />
+              {kind === "opener" ? "Watch the video introduction" : "Watch the video"}
+            </button>
+          ))}
           {loose.map((a) => (
             <button key={a.id} type="button" className="chip-check" onClick={() => onAnswer(a)} aria-label={`Answers: ${a.title}`}>
               <Icon name="check" size={16} />
@@ -500,7 +513,7 @@ const PageView = memo(function PageView({ page, i, near, spots, sections, bookId
             </button>
           ))}
         {near &&
-          videoSpots?.map(([kind, unit, x, y, w, h]) => (
+          printed.map(([kind, unit, x, y, w, h]) => (
             <button
               key={`${kind}-${unit}`}
               type="button"

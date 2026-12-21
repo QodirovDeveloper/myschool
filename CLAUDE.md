@@ -67,9 +67,11 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   `unit/AnswerSheet` (answers hidden until tapped, Show all). Player: `unit/PlayerBar` (−5 s, play,
   +5 s, seek, speed, repeat, transcript). Prev/next unit cards; header hides while scrolling down.
   Videos: a ringed button over each printed video icon ("▶ Watch the video introduction" on the
-  opener page, "▶ Watch a video …" later in the unit; the words next to it are part of the button),
-  plus dark chips first in the header chip row; all open `VideoSheet` over the book. A video whose
-  icon was not found gets a card above the unit's first page instead.
+  opener page, "▶ Watch a video …" later in the unit; the words next to it are part of the button);
+  a video the book does not print (Advanced's openers: spot with w = h = 0) gets a dark chip above
+  its page; plus dark chips first in the header chip row; all open `VideoSheet` over the book. A
+  video without a spot gets a card above the unit's first page. The last unit's range reaches its
+  video icons.
 - Design preview without a login (never type a password): `npm run dev`, then in the console
   `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")`; it answers
   the API calls with made-up data in that tab only; `window.__go(path)` moves without a reload.
@@ -81,12 +83,12 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Video icon positions and unit openers (Student's Books): `videos: { <index>: [[kind, unit, x, y, w, h]] }`
   and `units: { <unit>: [opener index, printed page] }` in the same files, made by
   `tools/hotspots/videos.js` (finds the two printed icons by shape, any level colour; openers in page
-  order are units 1, 2, 3 …; "Watch a video" icons only in the lowest quarter of a page, one per unit,
-  the circle taken with its soft edge (Upper-Intermediate's thin ring); Advanced prints no opener
-  icon, so its 12 icons of the book's icon size go to units 1–12 in page order). Checked against the
-  video titles. Found: every opener and main video of all six SB, except Advanced's openers (not
-  printed) and Pre-Intermediate unit 5's mid-page box (both get a card). Run it after detect.js (it
-  keeps the labels): logged-in dev tab,
+  order are units 1, 2, 3 …; one "Watch a video" icon per unit, in the lowest quarter of a page or
+  higher up only as a near-perfect match, the circle taken with its soft edge (Upper-Intermediate's
+  thin ring); Advanced prints no opener icon: its openers are the pages under a full-width coloured
+  banner). Checked against the video titles: every opener and main video of all six SB is on its
+  page (Advanced's openers as a chip above the opener page). Run it after detect.js (it keeps the
+  labels): logged-in dev tab,
   `tool = await import("/tools/hotspots/videos.js"); await tool.start((await import("/src/api/client.ts")).api)`,
   progress and each unit's match in `window.__videos` (~5 min); for a miss, `tool.inspect(api, bookId)`,
   `tool.lowCandidates(api, bookId, fromIndex, toIndex)` and `tool.probe(api, bookId, index, x, y)`.

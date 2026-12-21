@@ -5,9 +5,9 @@
 //   - "▶ Watch a video about …": a circle of the level's colour with a white triangle, once a unit.
 // Each opener icon also marks the unit's first page, which gives exact unit page ranges
 // (the exercises start a page later, and Upper-Intermediate / Advanced have no exercises).
-// Advanced prints no opener icon: its "Watch a video" icons are matched to units in page order,
-// and only when there are exactly as many as units. A unit whose icon is not sure gets none
-// (the reader then shows its video cards), and `tool.inspect(api, bookId)` lists what was seen.
+// Advanced prints no opener icon: its unit openers are the pages under a full-width coloured
+// banner, and their video gets a spot without a size (w = h = 0: the reader shows a button above
+// that page). A unit whose icon is not sure gets none (the reader then shows a video card).
 //
 // Like detect.js it runs in the browser on the dev server (it needs the /media proxy and
 // /__hotspots from plugin.js), in a logged-in tab:
@@ -31,9 +31,14 @@ const REFERENCES = {
 };
 const OPENER_MAX = 0.12; // signature distance: openers match at 0–0.1, other dark circles from 0.19
 const MAIN_MAX = 0.17; // "Watch a video" icons match at 0–0.15, other coloured circles from 0.12 …
-// … so only icons in the lowest quarter of the page count, where the video box nearly always is
-// (one box higher up, Pre-Intermediate unit 5, is left to the reader's video card).
+// … so icons count in the lowest quarter of the page, where the video box nearly always is, and
+// higher up only a near-perfect match in a unit with none low (Pre-Intermediate unit 5: 0.02;
+// a quote mark in Upper-Intermediate: 0.11).
 const LOW = 0.75;
+const MID_MAX = 0.06;
+// Advanced's unit openers: the top band of the page is nearly all colour (93–100 %; other pages
+// up to 88 %).
+const BANNER = 0.9;
 
 const lum = (r, g, b) => (r * 3 + g * 6 + b) / 10;
 const sat = (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b);
@@ -178,11 +183,24 @@ function labelStarts(labels) {
   return out;
 }
 
+/** Share of colour in the top 7 % of the page (Advanced's unit openers carry a full banner). */
+function banner(data, H) {
+  let n = 0, t = 0;
+  for (let y = 0; y < Math.round(H * 0.07); y++)
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      t++;
+      if (sat(data[i], data[i + 1], data[i + 2]) > 60) n++;
+    }
+  return t ? n / t : 0;
+}
+
 async function scanBook(id, pages) {
   state.book = id;
   state.done = 0;
   state.total = pages.length;
   const found = new Map(); // page index → icons
+  const banners = new Map(); // page index → colour share of the top band
   let next = 0;
   async function worker() {
     while (next < pages.length) {
@@ -191,6 +209,7 @@ async function scanBook(id, pages) {
         const { data, H } = await pixels(p.image_url);
         const icons = iconsOn(data, H);
         if (icons.length) found.set(p.index, icons);
+        banners.set(p.index, banner(data, H));
       } catch (e) {
         state.errors.push(`${id} page ${p.index}: ${e.message ?? e}`);
       }
@@ -198,37 +217,50 @@ async function scanBook(id, pages) {
     }
   }
   await Promise.all([worker(), worker(), worker(), worker()]);
-  return found;
+  return { found, banners };
 }
 
 const pct = (v) => Math.round(v * 10000) / 100;
 const spot = (kind, unit, i) => [kind, unit, pct(i.x), pct(i.y), pct(i.w), pct(i.h)];
 
 /**
- * A "Watch a video" icon: the right size, low on the page (higher up, section arrows, quote
- * marks and list numbers look alike), alone on its row (circles in a row are a list or a table).
- * Better no button than a wrong one.
+ * A "Watch a video" icon: the right size, below the heading band, alone on its row (circles in a
+ * row are a list or a table), and low on the page, or higher up only as a near-perfect match
+ * (there section arrows, quote marks and list numbers look alike). Better no button than a wrong one.
  */
-const isMain = (i, icons) =>
+const shaped = (i, icons) =>
   i.kind === "main" &&
   i.w >= 0.013 &&
   i.w <= 0.025 &&
-  i.y >= LOW &&
-  i.d <= MAIN_MAX &&
+  i.y >= 0.12 &&
   !icons.some((o) => o !== i && o.kind === "main" && Math.abs(o.y - i.y) < 0.006);
+const isMain = (i, icons) => shaped(i, icons) && i.y >= LOW && i.d <= MAIN_MAX;
+const isMainHigher = (i, icons) => shaped(i, icons) && i.y < LOW && i.d <= MID_MAX;
+
+/** The unit openers: the printed opener icons, else (Advanced) the banner pages, in page order. */
+function openersOf(found, banners, units, labels) {
+  const icons = [...found.entries()]
+    .flatMap(([index, list]) => list.filter((i) => i.kind === "opener" && i.d <= OPENER_MAX).map((i) => ({ index, i })))
+    .sort((a, b) => a.index - b.index);
+  if (icons.length) return icons.length === units.length ? icons : `${icons.length} opener icons`;
+  // Only around the units (the back of the book has coloured headings too).
+  const labelled = [...labelStarts(labels).values()];
+  const first = Math.min(...labelled) - 2, last = Math.max(...labelled) + 4;
+  const pages = [...banners].filter(([index, share]) => share >= BANNER && index >= first && index <= last).map(([index]) => ({ index, i: null }));
+  pages.sort((a, b) => a.index - b.index);
+  return pages.length === units.length ? pages : `no opener icons, ${pages.length} banner pages`;
+}
 
 /**
  * Openers in page order are units 1, 2, 3 …; each unit's best "Watch a video" icon is its main
- * video. A book without opener icons (Advanced) gets main videos only, in page order, and only
- * when there are exactly as many icons as units with a main video.
+ * video. An unprinted opener (Advanced) gets a spot without a size. Without openers at all, the
+ * main videos go in page order.
  */
-function assign(found, pages, units, labels) {
-  const openers = [...found.entries()]
-    .flatMap(([index, icons]) => icons.filter((i) => i.kind === "opener" && i.d <= OPENER_MAX).map((i) => ({ index, i })))
-    .sort((a, b) => a.index - b.index);
-  if (openers.length === 0) return inOrder(found, units, labels);
-  if (openers.length !== units.length) {
-    return { error: `${openers.length} openers for ${units.length} units`, videos: {}, units: null };
+function assign(found, banners, pages, units, labels) {
+  const openers = openersOf(found, banners, units, labels);
+  if (typeof openers === "string") {
+    const fallback = inOrder(found, units, labels);
+    return fallback.error ? { ...fallback, error: `${openers}; ${fallback.error}` } : fallback;
   }
   const starts = openers.map((o) => o.index);
   const lengths = starts.slice(1).map((s, k) => s - starts[k]).sort((a, b) => a - b);
@@ -239,19 +271,23 @@ function assign(found, pages, units, labels) {
   const matches = []; // "u3:36 0.111": unit, page index, distance (for checking a run)
   units.forEach((u, k) => {
     const from = starts[k];
-    const to = k + 1 < starts.length ? starts[k + 1] - 1 : from + typical - 1;
+    // The last unit: a typical unit's length and a little more (Advanced's runs one page longer).
+    const to = k + 1 < starts.length ? starts[k + 1] - 1 : from + Math.round(typical * 1.5);
     unitPages[u.number] = [from, pages.find((p) => p.index === from)?.page ?? null];
-    if (u.kinds.has("opener")) (videos[from] ??= []).push(spot("opener", u.number, openers[k].i));
-    if (!u.kinds.has("main")) return;
-    let best = null;
-    for (const [index, icons] of found) {
-      if (index < from || index > to) continue;
-      for (const i of icons) {
-        if (!isMain(i, icons)) continue;
-        const score = i.d;
-        if (!best || score < best.score) best = { index, i, score };
-      }
+    if (u.kinds.has("opener")) {
+      const o = openers[k].i;
+      (videos[from] ??= []).push(o ? spot("opener", u.number, o) : ["opener", u.number, 0, 0, 0, 0]);
     }
+    if (!u.kinds.has("main")) return;
+    const bestOf = (test) => {
+      let best = null;
+      for (const [index, icons] of found) {
+        if (index < from || index > to) continue;
+        for (const i of icons) if (test(i, icons) && (!best || i.d < best.i.d)) best = { index, i };
+      }
+      return best;
+    };
+    const best = bestOf(isMain) ?? bestOf(isMainHigher);
     if (best) {
       (videos[best.index] ??= []).push(spot("main", u.number, best.i));
       matches.push(`u${u.number}:${best.index} ${best.i.d.toFixed(3)}`);
@@ -341,7 +377,7 @@ export async function lowCandidates(api, bookId, from, to, maxD = 0.35) {
 export async function inspect(api, bookId) {
   if (!templates.main.length) await learn(api);
   const { pages } = await api(`/books/${bookId}/pages`);
-  const found = await scanBook(bookId, pages);
+  const { found } = await scanBook(bookId, pages);
   return [...found.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([index, icons]) => `${index}: ` + icons.map((i) => `${i.kind}${isMain(i, icons) ? "*" : ""} ${i.d.toFixed(3)} @${pct(i.x)},${pct(i.y)} w${pct(i.w)}`).join(" | "));
@@ -361,8 +397,8 @@ export async function start(api, books = SB_BOOKS) {
         const d = await api(`/books/${id}/units/${u.number}`);
         units.push({ number: u.number, kinds: new Set(d.videos.map((v) => v.kind)) });
       }
-      const found = await scanBook(id, pages);
-      const result = assign(found, pages, units, await current(id));
+      const { found, banners } = await scanBook(id, pages);
+      const result = assign(found, banners, pages, units, await current(id));
       const spots = Object.values(result.videos).flat();
       state.stats[id] = {
         units: units.length,
