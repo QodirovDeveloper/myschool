@@ -194,37 +194,14 @@ p { margin: 0; }
 .nav-end { margin-left: auto; }
 
 /* ---------- Start page ---------- */
-.home-top { display: grid; align-items: end; gap: 1.5rem 2.5rem; padding: 1.25rem 0 2.25rem; }
-@media (min-width: 980px) {
-  .home-top { grid-template-columns: minmax(0, 1fr) minmax(340px, 430px); }
-}
-.hero-title { margin: 0.6rem 0 0; font-family: var(--font-display); font-size: clamp(3rem, 2rem + 3.4vw, 5.2rem); font-weight: 900; line-height: 0.95; letter-spacing: -0.045em; }
+.hero { padding: 0.75rem 0 0; }
+.hero-title { margin: 0.5rem 0 0; font-family: var(--font-display); font-size: clamp(2.6rem, 1.7rem + 2.6vw, 4.2rem); font-weight: 900; line-height: 0.95; letter-spacing: -0.045em; }
 .hero-title span { display: block; margin-top: 0.12em; font-size: 0.58em; font-weight: 800; letter-spacing: -0.035em; color: rgba(26, 29, 41, 0.68); }
-.hero-lead { max-width: 37rem; margin-top: 1rem; font-size: 1.05rem; line-height: 1.6; color: var(--muted); }
+.hero-lead { max-width: 40rem; margin-top: 1rem; font-size: 1.05rem; line-height: 1.6; color: var(--muted); }
 .hero-lead b { color: var(--text); }
-
-.continue-card {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.9rem 1rem 0.9rem 0.9rem;
-  color: inherit;
-  text-decoration: none;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 24px;
-  box-shadow: var(--shadow);
-}
-.continue-card:hover { border-color: var(--brand-100); }
-.book-hero + .continue-card { max-width: 600px; margin-top: 1.75rem; }
-.continue-cover { flex: none; width: 54px; }
-.continue-cover .cover { border-radius: 7px; box-shadow: none; }
-.continue-text { display: grid; flex: 1; gap: 0.1rem; min-width: 0; }
-.continue-text .kicker { font-size: 0.68rem; letter-spacing: 0.16em; color: var(--muted); }
-.continue-text strong { overflow: hidden; font-size: 1.08rem; text-overflow: ellipsis; white-space: nowrap; }
-.continue-text .muted { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-.continue-arrow { flex: none; display: grid; place-items: center; width: 48px; height: 48px; color: #fff; background: var(--brand); border-radius: 50%; }
-.continue-card:hover .continue-arrow { background: var(--brand-600); }
+/* Shelves: Student's Books, Workbooks, Coming soon */
+.shelf-title { display: flex; align-items: center; gap: 0.75rem; margin: 1.75rem 0 1rem; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.015em; }
+.shelf-title::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
 /* Level covers: six in a row on a classroom screen */
 .level-grid, .level-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 1.25rem; }
@@ -240,10 +217,12 @@ p { margin: 0; }
 .level-card:hover .level-frame { border-color: var(--brand); }
 .level-frame .cover { border-radius: 14px; box-shadow: none; }
 .cefr { display: inline-block; flex: none; padding: 0.15rem 0.55rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1.5; color: #fff; background: var(--brand-grad); border-radius: 999px; }
-.level-card-text { display: grid; gap: 0.3rem; padding: 0 0.2rem; }
-/* 1rem: "Upper-Intermediate" stays on one line in the six-column grid */
-.level-card-name { font-family: var(--font-display); font-size: 1rem; font-weight: 750; line-height: 1.25; letter-spacing: -0.01em; }
-.level-card-text .muted { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+.level-card-text { display: grid; gap: 0.35rem; padding: 0 0.2rem; }
+/* The body font, not the display one: "Upper-Intermediate" stays on one line in six columns */
+.level-card-name { font-size: 1rem; font-weight: 700; line-height: 1.25; }
+.level-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; font-size: 0.85rem; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.level-card-meta > span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.level-card-meta .icon { color: var(--brand); }
 
 .soon-section { margin-top: 1.5rem; }
 .soon-section > .muted { margin: -0.5rem 0 1rem; }
@@ -291,10 +270,6 @@ p { margin: 0; }
 .stat .icon { color: var(--brand); }
 .stat b { color: var(--text); }
 .stat-off .icon { color: var(--muted); }
-.tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
-.tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.1rem; font-size: 0.92rem; font-weight: 650; color: var(--muted); text-decoration: none; white-space: nowrap; border-radius: 999px; }
-.tab:hover { color: var(--text); }
-.tab.is-active { color: #fff; background: var(--ink); }
 @media (max-width: 760px) {
   .book-hero { flex-direction: column; align-items: flex-start; }
   .book-hero-cover { width: 120px; }
@@ -440,7 +415,8 @@ p { margin: 0; }
 .chip-check { max-width: 100%; color: var(--mint-700); background: var(--mint-50); border-color: var(--mint-100); }
 .chip-check:hover { border-color: var(--mint); }
 .chip-check-text { max-width: 13rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reader-column { display: grid; gap: 1.75rem; margin: 0 auto; padding: 1.25rem 0.75rem 2rem; }
+/* 132px each side: room for the margin rails (RAIL in BookReaderPage) */
+.reader-column { display: grid; gap: 1.75rem; margin: 0 auto; padding: 1.25rem 132px 2rem; }
 .reader-msg { max-width: 640px; margin: 2rem auto; }
 .reader-tab {
   position: fixed;
@@ -474,44 +450,58 @@ p { margin: 0; }
   .reader-hide-narrow { display: none; }
 }
 
-/* Play button over a track label on the page */
-.hotspot {
-  position: absolute;
-  padding: 0;
-  background: rgba(210, 3, 2, 0.1);
-  border: 2px solid rgba(210, 3, 2, 0.85);
-  border-radius: 7px;
+/* Nothing is drawn over the print: the track labels and video icons are tappable as printed
+   (only the playing label gets a thin ring), and their buttons sit in the margin rails. */
+.page-stage { position: relative; }
+.hotspot, .video-spot { position: absolute; padding: 0; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+.hotspot { border-radius: 5px; }
+.hotspot::after { content: ""; position: absolute; inset: -6px; }
+.hotspot:hover { box-shadow: 0 0 0 2px rgba(210, 3, 2, 0.55); }
+.hotspot.is-active { box-shadow: 0 0 0 2px var(--brand); }
+.video-spot { border-radius: 50%; }
+/* the "Watch …" words to the right of the icon are part of it */
+.video-spot::after { content: ""; position: absolute; top: -8px; right: -420%; bottom: -8px; left: -8px; }
+.video-spot:hover { box-shadow: 0 0 0 2px var(--ink); }
+
+/* Margin rails: beside the row of each label or video icon, on the nearer side of the page */
+.rail { position: absolute; z-index: 2; display: flex; align-items: center; gap: 4px; transform: translateY(-50%); }
+.rail-left { right: calc(100% + 10px); flex-direction: row-reverse; }
+.rail-right { left: calc(100% + 10px); }
+.rail-group { display: inline-flex; align-items: center; gap: 4px; }
+.rail-left .rail-group { flex-direction: row-reverse; }
+.rail-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 0.7rem;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border: 1.5px solid;
+  border-radius: 999px;
   cursor: pointer;
   touch-action: manipulation;
 }
-.hotspot::after { content: ""; position: absolute; inset: -10px; }
-.hotspot:hover { background: rgba(210, 3, 2, 0.22); }
-.hotspot.is-heard { background: rgba(18, 165, 148, 0.1); border-color: rgba(18, 165, 148, 0.85); }
-.hotspot.is-active { background: rgba(210, 3, 2, 0.3); border-color: var(--brand); box-shadow: 0 0 0 5px rgba(210, 3, 2, 0.25); }
-/* ✓ just left of the label of an exercise with answers */
-.check-spot {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  color: #fff;
-  background: var(--mint);
-  border: 2px solid #fff;
-  border-radius: 50%;
-  box-shadow: 0 3px 8px rgba(26, 29, 41, 0.3);
-  transform: translate(calc(-100% - 6px), -50%);
-  cursor: pointer;
-  touch-action: manipulation;
+.rail-track { color: var(--brand-700); background: var(--brand-50); border-color: var(--brand-100); }
+.rail-track:hover { border-color: var(--brand); }
+.rail-track.is-active { color: #fff; background: var(--brand); border-color: var(--brand); }
+.rail-check { width: 38px; padding: 0; color: #fff; background: var(--mint); border-color: var(--mint); }
+.rail-check:hover { background: var(--mint-700); border-color: var(--mint-700); }
+.rail-video { color: #fff; background: var(--ink); border-color: var(--ink); }
+.rail-video:hover { background: var(--ink-700); }
+/* Narrow screens have no margin: the rails go just inside the page edge */
+@media (max-width: 900px) {
+  .reader-column { padding-inline: 0.75rem; }
+  .rail-left { right: auto; left: 4px; flex-direction: row; }
+  .rail-left .rail-group { flex-direction: row; }
+  .rail-right { left: auto; right: 4px; }
 }
-.check-spot::after { content: ""; position: absolute; inset: -9px; }
-.check-spot:hover { background: var(--mint-700); }
-/* Video button over a printed video icon: a ring round the icon; the "Watch …" words to its
-   right are part of the button too */
-.video-spot { position: absolute; padding: 0; background: rgba(26, 29, 41, 0.12); border: 0; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); cursor: pointer; touch-action: manipulation; }
-.video-spot::after { content: ""; position: absolute; top: -12px; right: -420%; bottom: -12px; left: -12px; border-radius: 14px; }
-.video-spot:hover { background: rgba(26, 29, 41, 0.3); }
 
 /* The unit's videos above its first page */
 .unit-videos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }

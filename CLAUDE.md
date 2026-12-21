@@ -52,26 +52,29 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   Tokens at the top of `src/index.css`. Pages are checked at 1280×720 (e-board at 150 %) and 1920×1080.
 - Top bar (`Layout.tsx`): logo left; pill buttons right (Lesson plans, Teachers for admins, Ctrl+K search,
   Full screen, Log out). The reader route hides it and has its own header (still with Log out).
-- Start page (`BooksPage`): hero with "Continue reading" beside it, six level covers in one row (name,
-  CEFR + units under the cover), My Reading Book "Soon".
-- Book home (`UnitsPage`): compact header (tilted cover, stats, SB / WB tabs + "Read the book" in one
-  row), unit cards (tile left, title, listened progress; open the reader at the unit, else the list).
+- Start page (`BooksPage`): compact hero, then two shelves, "Student's Books" and "Workbooks", six
+  covers each (under a cover: name; CEFR + units; audio and video counts from the book's unit list),
+  My Reading Book "Soon". No "Continue reading" (the user did not want it).
+- Book home (`UnitsPage`): one book only (Student's Book and Workbook are separate books, no tabs):
+  compact header (tilted cover, stats, "Read the book"), unit cards (tile left, title, listened
+  progress; open the reader at the unit, else the list).
 - Lesson plans (`LessonsPage`): one card per unit with its lessons. Admin: one row per teacher.
 - All answers (`UnitAnswersPage`): two answer cards side by side on wide screens.
 - Reader (`BookReaderPage`): one unit at a time, pages in a column scrolled up and down; the unit's page
   range starts at its opener page (`units` in the hotspots file, Student's Books), else at its first
   exercise page (`lib/pageIndex.ts`), else at its first audio label (`lib/hotspots.ts`); books with
   none of these show all pages. Only the page on screen ±2 has an image.
-  Audio buttons sit on the track labels of the page; ✓ sits left of the label of an exercise with
-  answers (exercises with answers but no label get a ✓ chip above the page). ✓ opens
-  `unit/AnswerSheet` (answers hidden until tapped, Show all). Player: `unit/PlayerBar` (−5 s, play,
-  +5 s, seek, speed, repeat, transcript). Prev/next unit cards; header hides while scrolling down.
-  Videos: a ringed button over each printed video icon ("▶ Watch the video introduction" on the
-  opener page, "▶ Watch a video …" later in the unit; the words next to it are part of the button);
-  a video the book does not print (Advanced's openers: spot with w = h = 0) gets a dark chip above
-  its page; plus dark chips first in the header chip row; all open `VideoSheet` over the book. A
-  video without a spot gets a card above the unit's first page. The last unit's range reaches its
-  video icons.
+  Nothing is drawn over the print (the user found boxes on the labels got in the way of reading):
+  the track labels and printed video icons are invisible tap areas (the playing label gets a thin
+  ring), and their buttons sit in margin rails beside the same row, on the nearer side of the page:
+  ▶ track, ✓ answers of its exercise, "Intro" / "Video" (the column keeps 132 px a side for them,
+  `RAIL`; under 900 px they go just inside the page edge). Exercises with answers but no label and
+  videos the book does not print (Advanced's openers: spot with w = h = 0) get a chip above their
+  page; plus dark video chips first in the header chip row. ✓ opens `unit/AnswerSheet` (answers
+  hidden until tapped, Show all); videos open `VideoSheet` over the book; a video without a spot
+  gets a card above the unit's first page. Player: `unit/PlayerBar` (−5 s, play, +5 s, seek, speed,
+  repeat, transcript). Prev/next unit cards; header hides while scrolling down. The last unit's
+  range reaches its video icons.
 - Design preview without a login (never type a password): `npm run dev`, then in the console
   `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")`; it answers
   the API calls with made-up data in that tab only; `window.__go(path)` moves without a reload.
@@ -80,6 +83,10 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   asked in docs/BACKEND_TASKS.uz.md §10). To regenerate: `npm run dev`, log in, then in the browser
   console: `tool = await import("/tools/hotspots/detect.js"); tool.start((await import("/src/api/client.ts")).api)`
   and watch `window.__hotspots`. `vite.config.ts` adds the dev-only `/media` proxy and `/__hotspots` save.
+  Misread numbers checked by eye against the pages are in `tools/hotspots/fixes.json` (40 labels, e.g.
+  a printed 1.7 read as 1.8); detect.js applies them when it saves, and
+  `node tools/hotspots/apply-fixes.mjs` applies them to the current files. detect.js writes only the
+  labels: run videos.js after it.
 - Video icon positions and unit openers (Student's Books): `videos: { <index>: [[kind, unit, x, y, w, h]] }`
   and `units: { <unit>: [opener index, printed page] }` in the same files, made by
   `tools/hotspots/videos.js` (finds the two printed icons by shape, any level colour; openers in page
@@ -92,7 +99,7 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   `tool = await import("/tools/hotspots/videos.js"); await tool.start((await import("/src/api/client.ts")).api)`,
   progress and each unit's match in `window.__videos` (~5 min); for a miss, `tool.inspect(api, bookId)`,
   `tool.lowCandidates(api, bookId, fromIndex, toIndex)` and `tool.probe(api, bookId, index, x, y)`.
-- Played tracks: `lib/listened.ts` (localStorage). Last book/page: `lib/lastVisit.ts`.
+- Played tracks: `lib/listened.ts` (localStorage).
 - Logo: `src/ui/Logo.tsx`, traced from the brand logo (maroon `#821725` mark). Icons: `src/ui/Icon.tsx`.
 
 ## Stack

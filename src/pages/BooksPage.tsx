@@ -1,64 +1,44 @@
+import { useQueries } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { useBooks } from "../api/queries";
-import { LEVELS, type Book, type Level } from "../api/types";
+import { unitsQuery, useBooks } from "../api/queries";
+import { LEVELS, type Book } from "../api/types";
 import { coverUrl, readingCoverUrl } from "../covers";
-import { CEFR, levelName, PART_NAME } from "../format";
-import { readLastVisit } from "../lib/lastVisit";
+import { CEFR, levelName } from "../format";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 
-/** Start page: every level as a book card, like headway-4th. */
+type Media = { tracks: number; videos: number };
+
+/** Start page: the Student's Books, then the Workbooks, one cover per level (like headway-4th). */
 export function BooksPage() {
   const { data: books, error, isPending, refetch } = useBooks();
-  const last = readLastVisit();
-  const lastBook = books?.find((b) => b.id === last?.bookId);
-
-  const lastCover = lastBook ? coverUrl(lastBook.id) : null;
+  // Audio and video counts come from each book's unit list (small; the book page reuses it).
+  const lists = useQueries({ queries: (books ?? []).map((b) => unitsQuery(b.id)) });
+  const media = new Map<string, Media | null>(
+    (books ?? []).map((b, k) => {
+      const units = lists[k]?.data;
+      const counts = units
+        ? { tracks: units.reduce((n, u) => n + u.tracks_count, 0), videos: units.reduce((n, u) => n + u.videos_count, 0) }
+        : null;
+      return [b.id, counts];
+    }),
+  );
+  const shelf = (part: Book["part"]) =>
+    LEVELS.map((level) => books?.find((b) => b.level === level && b.part === part)).filter((b): b is Book => Boolean(b));
 
   return (
     <>
-      <div className="home-top">
-        <header className="hero">
-          <p className="kicker">MySchool · Headway 5th edition</p>
-          <h1 className="hero-title">
-            Headway
-            <span>from A1 to C1</span>
-          </h1>
-          <p className="hero-lead">
-            Pick a level and open the book: <b>▶</b> plays the audio, <b>✓</b> shows the answers, and the unit's
-            videos play right in the book.
-          </p>
-        </header>
-
-        {lastBook && last && (
-          <Link
-            className="continue-card"
-            to={`/books/${lastBook.id}/read?${last.unit ? `unit=${last.unit}&` : ""}${last.page ? `page=${last.page}` : ""}`}
-          >
-            {lastCover ? (
-              <span className="continue-cover">
-                <Cover src={lastCover} level={lastBook.level} part={lastBook.part} />
-              </span>
-            ) : (
-              <span className="unit-tile">{CEFR[lastBook.level]}</span>
-            )}
-            <span className="continue-text">
-              <span className="kicker">Continue reading</span>
-              <strong>
-                {levelName(lastBook.level)} {PART_NAME[lastBook.part]}
-              </strong>
-              <span className="muted">
-                {[last.unit ? `Unit ${last.unit}` : null, last.page !== null ? `Page ${last.page}` : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </span>
-            <span className="continue-arrow" aria-hidden="true">
-              <Icon name="arrowRight" />
-            </span>
-          </Link>
-        )}
-      </div>
+      <header className="hero">
+        <p className="kicker">MySchool · Headway 5th edition</p>
+        <h1 className="hero-title">
+          Headway
+          <span>from A1 to C1</span>
+        </h1>
+        <p className="hero-lead">
+          Pick a book and open it: <b>▶</b> plays the audio, <b>✓</b> shows the answers, and the unit's videos play
+          right in the book.
+        </p>
+      </header>
 
       {isPending ? (
         <p className="muted">Loading books…</p>
@@ -70,15 +50,14 @@ export function BooksPage() {
           </button>
         </div>
       ) : (
-        <div className="level-grid">
-          {LEVELS.map((level) => (
-            <LevelCard key={level} level={level} books={books.filter((b) => b.level === level)} />
-          ))}
-        </div>
+        <>
+          <Shelf id="sb" title="Student's Books" books={shelf("sb")} media={media} />
+          <Shelf id="wb" title="Workbooks" books={shelf("wb")} media={media} />
+        </>
       )}
 
       <section className="soon-section" aria-labelledby="soon-title">
-        <h2 id="soon-title" className="section-title">
+        <h2 id="soon-title" className="shelf-title">
           Coming soon
         </h2>
         <p className="muted">My Reading Book and the Kids books will appear here when they are added to the system.</p>
@@ -100,21 +79,52 @@ export function BooksPage() {
   );
 }
 
-function LevelCard({ level, books }: { level: Level; books: Book[] }) {
-  const sb = books.find((b) => b.part === "sb");
-  const main = sb ?? books[0];
-  if (!main) return null;
+function Shelf({ id, title, books, media }: { id: string; title: string; books: Book[]; media: Map<string, Media | null> }) {
+  if (books.length === 0) return null;
   return (
-    <Link className="level-card" to={`/books/${main.id}`}>
+    <section className="shelf" aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`} className="shelf-title">
+        {title}
+      </h2>
+      <div className="level-grid">
+        {books.map((b) => (
+          <BookCard key={b.id} book={b} media={media.get(b.id) ?? null} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function BookCard({ book, media }: { book: Book; media: Media | null }) {
+  return (
+    <Link className="level-card" to={`/books/${book.id}`}>
       <span className="level-frame">
-        <Cover src={coverUrl(main.id)} level={level} part={main.part} />
+        <Cover src={coverUrl(book.id)} level={book.level} part={book.part} />
       </span>
       <span className="level-card-text">
-        <strong className="level-card-name">{levelName(level)}</strong>
-        <span className="muted">
-          <span className="cefr">{CEFR[level]}</span>
-          {main.units_count} units
+        <strong className="level-card-name">{levelName(book.level)}</strong>
+        <span className="level-card-meta">
+          <span className="cefr">{CEFR[book.level]}</span>
+          <span>{book.units_count} units</span>
         </span>
+        {media && (
+          <span className="level-card-meta">
+            {media.tracks > 0 ? (
+              <span>
+                <Icon name="headphones" size={15} />
+                {media.tracks} audio
+              </span>
+            ) : (
+              <span>No audio</span>
+            )}
+            {media.videos > 0 && (
+              <span>
+                <Icon name="film" size={15} />
+                {media.videos} video
+              </span>
+            )}
+          </span>
+        )}
       </span>
     </Link>
   );

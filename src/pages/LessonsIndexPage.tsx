@@ -26,9 +26,11 @@ export function LessonsIndexPage() {
               <Cover src={coverUrl(`${level}-sb`)} level={level} part="sb" />
             </span>
             <span className="level-card-text">
-              <strong>{levelName(level)}</strong>
-              <span className="muted">
-                Open lessons <Icon name="arrowRight" size={18} />
+              <strong className="level-card-name">{levelName(level)}</strong>
+              <span className="level-card-meta">
+                <span>
+                  Open lessons <Icon name="arrowRight" size={16} />
+                </span>
               </span>
             </span>
           </Link>

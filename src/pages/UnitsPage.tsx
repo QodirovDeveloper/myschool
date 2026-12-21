@@ -7,18 +7,15 @@ import { LESSON_LEVELS, type UnitDetail, type UnitSummary } from "../api/types";
 import { coverUrl } from "../covers";
 import { CEFR, levelName, PART_NAME, unitTitle } from "../format";
 import { unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
-import { readLastVisit } from "../lib/lastVisit";
 import { useListened } from "../lib/listened";
 import { buildPageIndex } from "../lib/pageIndex";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 
-/** One book's home: cover, numbers, Student's Book / Workbook switch, and its units. */
+/** One book's home: cover, numbers and its units (Student's Book and Workbook are separate books). */
 export function UnitsPage() {
   const { bookId = "" } = useParams();
-  const books = useBooks().data;
-  const book = books?.find((b) => b.id === bookId);
-  const sibling = book ? books?.find((b) => b.level === book.level && b.part !== book.part) : undefined;
+  const book = useBooks().data?.find((b) => b.id === bookId);
   const { data: units, error, isPending, refetch } = useUnits(bookId);
 
   // Unit pages are known only where the book has exercises (SB Beginner–Intermediate).
@@ -36,8 +33,6 @@ export function UnitsPage() {
   const hotStarts = useMemo(() => (hotspots ? unitStartsFromHotspots(hotspots) : null), [hotspots]);
   const listened = useListened(bookId);
 
-  const last = readLastVisit();
-  const continueHere = last?.bookId === bookId && last.page !== null ? last : null;
   const tracks = units?.reduce((n, u) => n + u.tracks_count, 0) ?? 0;
   const videos = units?.reduce((n, u) => n + u.videos_count, 0) ?? 0;
   // A unit's first printed page: its opener page where the tool found the openers (exact),
@@ -52,7 +47,7 @@ export function UnitsPage() {
       <nav className="page-nav">
         <Link className="btn" to="/">
           <Icon name="arrowLeft" size={20} />
-          All levels
+          All books
         </Link>
       </nav>
 
@@ -92,23 +87,6 @@ export function UnitsPage() {
           )}
           {book && (
             <div className="row-actions">
-              {sibling && (
-                <div className="tabs" role="tablist" aria-label="Book">
-                  {[book, sibling]
-                    .sort((a, b) => (a.part === "sb" ? -1 : b.part === "sb" ? 1 : 0))
-                    .map((b) => (
-                      <Link
-                        key={b.id}
-                        role="tab"
-                        aria-selected={b.id === book.id}
-                        className={b.id === book.id ? "tab is-active" : "tab"}
-                        to={`/books/${b.id}`}
-                      >
-                        {PART_NAME[b.part]}
-                      </Link>
-                    ))}
-                </div>
-              )}
               {book.pages_available && (
                 <Link className="btn btn-primary" to={readPath}>
                   <Icon name="book" size={20} />
@@ -125,23 +103,6 @@ export function UnitsPage() {
           )}
         </div>
       </header>
-
-      {continueHere && book && (
-        <Link
-          className="continue-card"
-          to={`/books/${bookId}/read?${continueHere.unit ? `unit=${continueHere.unit}&` : ""}page=${continueHere.page}`}
-        >
-          <span className="unit-tile">{continueHere.unit ?? <Icon name="book" />}</span>
-          <span className="continue-text">
-            <span className="kicker">Continue reading</span>
-            <strong>{continueHere.unit ? `Unit ${continueHere.unit}` : book.title}</strong>
-            <span className="muted">Page {continueHere.page}</span>
-          </span>
-          <span className="continue-arrow" aria-hidden="true">
-            <Icon name="arrowRight" />
-          </span>
-        </Link>
-      )}
 
       <h2 className="section-title">Units</h2>
       {isPending && <p className="muted">Loading units…</p>}

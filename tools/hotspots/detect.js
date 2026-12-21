@@ -418,7 +418,18 @@ function pagesOf(scan) {
   return { pages, stats: { boxes, read, tracksFound: seen.size, tracksInBook: scan.trackIds.size } };
 }
 
+/** Labels checked by eye (tools/hotspots/fixes.json): [page index, x, y, read as, printed]. */
+async function applyFixes(bookId, pages) {
+  const res = await fetch("/tools/hotspots/fixes.json");
+  const list = res.ok ? ((await res.json())[bookId] ?? []) : [];
+  for (const [index, x, y, from, to] of list) {
+    const label = (pages[index] ?? []).find(([t, lx, ly]) => t === from && Math.abs(lx - x) < 1.5 && Math.abs(ly - y) < 1.5);
+    if (label) label[0] = to;
+  }
+}
+
 async function save(bookId, pages) {
+  await applyFixes(bookId, pages);
   const res = await fetch(`/__hotspots/${bookId}`, {
     method: "POST",
     body: JSON.stringify({ book_id: bookId, generated: new Date().toISOString().slice(0, 10), pages }),

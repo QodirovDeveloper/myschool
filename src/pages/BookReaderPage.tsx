@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, logout } from "../api/client";
@@ -6,7 +6,6 @@ import { pagesQuery, queryClient, unitQuery, useBooks, useUnit, useUnits } from 
 import type { BookPage, Section, UnitDetail, VideoSummary } from "../api/types";
 import { duration, levelName, PART_NAME } from "../format";
 import { type Hotspot, type VideoSpot, unitOpeners, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
-import { saveLastVisit } from "../lib/lastVisit";
 import { useListened } from "../lib/listened";
 import { buildPageIndex } from "../lib/pageIndex";
 import { AnswerSheet } from "../unit/AnswerSheet";
@@ -19,9 +18,10 @@ const WIDTHS = [560, 660, 760, 880, 1020, 1200];
 const ZOOM_KEY = "reader-zoom";
 // Pages with a loaded image around the one on screen (the rest are empty frames).
 const NEAR = 2;
+// Room on each side of the page for the margin buttons (keep in step with .reader-column).
+const RAIL = 132;
 
 type Sheet = { id: number; title: string };
-type Check = { id: number; title: string; x: number; y: number };
 
 const pageLabel = (p: BookPage) => (p.page !== null ? `p. ${p.page}` : p.index === 1 ? "Cover" : "—");
 const unitOfTrack = (t: string) => Number(t.split(".")[0]) || null;
@@ -158,9 +158,6 @@ export function BookReaderPage() {
   }, []);
 
   const currentPage = shown[current];
-  useEffect(() => {
-    if (currentPage) saveLastVisit({ bookId, page: currentPage.page, unit });
-  }, [bookId, currentPage, unit]);
 
   function changeZoom(step: number) {
     const z = Math.min(WIDTHS.length - 1, Math.max(0, zoom + step));
@@ -333,7 +330,7 @@ export function BookReaderPage() {
           </button>
         </div>
       ) : (
-        <main className="reader-column" style={{ maxWidth: width }}>
+        <main className="reader-column" style={{ maxWidth: width + 2 * RAIL }}>
           {cardVideos.length > 0 && <UnitVideos videos={cardVideos} onPlay={(v) => setVideo({ unit: v.unit, id: v.id })} />}
           {shown.map((p, i) => (
             <PageView
@@ -435,35 +432,83 @@ type PageViewProps = {
   onVideo: (unit: number, kind: VideoSummary["kind"]) => void;
 };
 
+/** Buttons in the page margin, on the row of the label or icon they belong to. */
+type RailRow = { side: "left" | "right"; y: number; items: ReactNode[] };
+
 /**
- * One page: the image (only near the screen), audio buttons over its track labels, ✓ next to
- * the label of an exercise with answers and video buttons over the printed video icons.
- * Exercises with answers but no label get a ✓ chip above.
+ * One page: the image (only near the screen) with nothing drawn over the print: the track labels
+ * and video icons are tappable as printed, and their buttons (▶ track, ✓ answers, video) sit in
+ * the margin beside the same row, so they never cover the text. Exercises with answers but no
+ * label, and videos the book does not print, get a chip above the page.
  */
 const PageView = memo(function PageView({ page, i, near, spots, sections, bookId, activeTrack, listened, onTrack, onAnswer, videoSpots, onVideo }: PageViewProps) {
-  const checks: Check[] = [];
+  // Exercises with answers: beside their track label, else above the page.
+  const answersOf = new Map<string, Sheet[]>();
   const loose: Sheet[] = [];
   for (const s of sections ?? []) {
     for (const e of s.exercises) {
       if (!e.has_answers) continue;
-      const title = `${s.title} · Exercise ${e.number}`;
-      const spot = spots?.find(([t]) => e.track_ids.includes(t));
-      if (spot) checks.push({ id: e.id, title, x: spot[1], y: spot[2] + spot[4] / 2 });
-      else if (e.page === page.page) loose.push({ id: e.id, title });
+      const sheet = { id: e.id, title: `${s.title} · Exercise ${e.number}` };
+      const track = spots?.find(([t]) => e.track_ids.includes(t))?.[0];
+      if (track) answersOf.set(track, [...(answersOf.get(track) ?? []), sheet]);
+      else if (e.page === page.page) loose.push(sheet);
     }
   }
-  // One ✓ per label even when two exercises share a track.
-  const seen = new Set<string>();
-  const uniqueChecks = checks.filter((c) => {
-    const k = `${c.x},${c.y}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
   // A spot without a size is a video the book does not print (Advanced's unit openers): its
   // button goes above the page, like the ✓ of an exercise without a label.
   const printed = videoSpots?.filter((s) => s[4] > 0) ?? [];
   const unprinted = videoSpots?.filter((s) => s[4] === 0) ?? [];
+
+  // The margin rails: beside the half of the page the label is on, one row per line of print.
+  const rows: RailRow[] = [];
+  const place = (x: number, y: number, item: ReactNode) => {
+    const side = x < 50 ? "left" : "right";
+    const row = rows.find((r) => r.side === side && Math.abs(r.y - y) < 1.2);
+    if (row) row.items.push(item);
+    else rows.push({ side, y, items: [item] });
+  };
+  const shown = new Set<number>(); // a label printed twice gets the ✓ once
+  spots?.forEach(([t, x, y, w, h], k) => {
+    const answers = (answersOf.get(t) ?? []).filter((a) => !shown.has(a.id));
+    answers.forEach((a) => shown.add(a.id));
+    const playing = t === activeTrack;
+    place(
+      x + w / 2,
+      y + h / 2,
+      <span key={`${t}@${k}`} className="rail-group">
+        <button
+          type="button"
+          className={playing ? "rail-btn rail-track is-active" : "rail-btn rail-track"}
+          onClick={() => onTrack(t)}
+          aria-label={`Play track ${t}`}
+        >
+          <Icon name={listened.has(t) && !playing ? "check" : "play"} size={14} />
+          {t}
+        </button>
+        {answers.map((a) => (
+          <button key={a.id} type="button" className="rail-btn rail-check" onClick={() => onAnswer(a)} aria-label={`Answers: ${a.title}`} title={a.title}>
+            <Icon name="check" size={18} />
+          </button>
+        ))}
+      </span>,
+    );
+  });
+  printed.forEach(([kind, unit, x, y, w, h]) =>
+    place(
+      x + w / 2,
+      y + h / 2,
+      <button
+        key={`${kind}-${unit}`}
+        type="button"
+        className="rail-btn rail-video"
+        onClick={() => onVideo(unit, kind)}
+        aria-label={kind === "opener" ? `Play the Unit ${unit} opener video` : `Play the Unit ${unit} video`}
+      >
+        <Icon name="film" size={14} />
+        {kind === "opener" ? "Intro" : "Video"}
+      </button>,
+    ),
+  );
 
   return (
     <section id={`pg-${page.index}`} data-i={i} className="book-page">
@@ -483,48 +528,44 @@ const PageView = memo(function PageView({ page, i, near, spots, sections, bookId
           ))}
         </div>
       )}
-      <div className="page-frame" style={{ aspectRatio: `${page.width} / ${page.height}` }}>
-        {near && <PageImage page={page} bookId={bookId} />}
+      <div className="page-stage">
+        <div className="page-frame" style={{ aspectRatio: `${page.width} / ${page.height}` }}>
+          {near && <PageImage page={page} bookId={bookId} />}
+          {/* The print itself is tappable: invisible areas over the labels and video icons
+              (their buttons for keyboards and screen readers are in the rails). */}
+          {near &&
+            spots?.map(([t, x, y, w, h], k) => (
+              <button
+                key={`${t}@${k}`}
+                type="button"
+                data-track={t}
+                className={t === activeTrack ? "hotspot is-active" : "hotspot"}
+                style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
+                onClick={() => onTrack(t)}
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+            ))}
+          {near &&
+            printed.map(([kind, unit, x, y, w, h]) => (
+              <button
+                key={`${kind}-${unit}`}
+                type="button"
+                className="video-spot"
+                style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
+                onClick={() => onVideo(unit, kind)}
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+            ))}
+          <span className="page-badge">{pageLabel(page)}</span>
+        </div>
         {near &&
-          spots?.map(([t, x, y, w, h], k) => (
-            <button
-              key={`${t}@${k}`}
-              type="button"
-              data-track={t}
-              className={t === activeTrack ? "hotspot is-active" : listened.has(t) ? "hotspot is-heard" : "hotspot"}
-              style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
-              onClick={() => onTrack(t)}
-              aria-label={`Play track ${t}`}
-              title={`Track ${t}`}
-            />
+          rows.map((r) => (
+            <div key={`${r.side}${r.y}`} className={`rail rail-${r.side}`} style={{ top: `${r.y}%` }}>
+              {r.items}
+            </div>
           ))}
-        {near &&
-          uniqueChecks.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className="check-spot"
-              style={{ left: `${c.x}%`, top: `${c.y}%` }}
-              onClick={() => onAnswer({ id: c.id, title: c.title })}
-              aria-label={`Answers: ${c.title}`}
-              title="Answers"
-            >
-              <Icon name="check" size={16} />
-            </button>
-          ))}
-        {near &&
-          printed.map(([kind, unit, x, y, w, h]) => (
-            <button
-              key={`${kind}-${unit}`}
-              type="button"
-              className="video-spot"
-              style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
-              onClick={() => onVideo(unit, kind)}
-              aria-label={kind === "opener" ? `Play the Unit ${unit} opener video` : `Play the Unit ${unit} video`}
-              title="Video"
-            />
-          ))}
-        <span className="page-badge">{pageLabel(page)}</span>
       </div>
     </section>
   );
