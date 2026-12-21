@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useBooks } from "../api/queries";
 import { LEVELS, type Book, type Level } from "../api/types";
 import { coverUrl, readingCoverUrl } from "../covers";
-import { CEFR, levelName } from "../format";
+import { CEFR, levelName, PART_NAME } from "../format";
 import { readLastVisit } from "../lib/lastVisit";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
@@ -13,37 +13,52 @@ export function BooksPage() {
   const last = readLastVisit();
   const lastBook = books?.find((b) => b.id === last?.bookId);
 
+  const lastCover = lastBook ? coverUrl(lastBook.id) : null;
+
   return (
     <>
-      <header className="hero">
-        <p className="kicker">MySchool · Headway 5th edition</p>
-        <h1 className="hero-title">
-          Headway
-          <span>from A1 to C1</span>
-        </h1>
-        <p className="hero-lead">
-          Pick a level and scroll through the book. Tap <b>▶</b> to play the audio and <b>✓</b> to see the answers.
-        </p>
-      </header>
+      <div className="home-top">
+        <header className="hero">
+          <p className="kicker">MySchool · Headway 5th edition</p>
+          <h1 className="hero-title">
+            Headway
+            <span>from A1 to C1</span>
+          </h1>
+          <p className="hero-lead">
+            Pick a level and open the book: <b>▶</b> plays the audio, <b>✓</b> shows the answers, and the unit's
+            videos play right in the book.
+          </p>
+        </header>
 
-      {lastBook && last && (
-        <Link
-          className="continue-card"
-          to={`/books/${lastBook.id}/read?${last.unit ? `unit=${last.unit}&` : ""}${last.page ? `page=${last.page}` : ""}`}
-        >
-          <span className="continue-cover">
-            <Cover src={coverUrl(lastBook.id)} level={lastBook.level} part={lastBook.part} />
-          </span>
-          <span className="continue-text">
-            <span className="kicker">Continue reading</span>
-            <strong>{lastBook.title}</strong>
-            {last.page !== null && <span className="muted">Page {last.page}</span>}
-          </span>
-          <span className="continue-arrow" aria-hidden="true">
-            <Icon name="arrowRight" />
-          </span>
-        </Link>
-      )}
+        {lastBook && last && (
+          <Link
+            className="continue-card"
+            to={`/books/${lastBook.id}/read?${last.unit ? `unit=${last.unit}&` : ""}${last.page ? `page=${last.page}` : ""}`}
+          >
+            {lastCover ? (
+              <span className="continue-cover">
+                <Cover src={lastCover} level={lastBook.level} part={lastBook.part} />
+              </span>
+            ) : (
+              <span className="unit-tile">{CEFR[lastBook.level]}</span>
+            )}
+            <span className="continue-text">
+              <span className="kicker">Continue reading</span>
+              <strong>
+                {levelName(lastBook.level)} {PART_NAME[lastBook.part]}
+              </strong>
+              <span className="muted">
+                {[last.unit ? `Unit ${last.unit}` : null, last.page !== null ? `Page ${last.page}` : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </span>
+            <span className="continue-arrow" aria-hidden="true">
+              <Icon name="arrowRight" />
+            </span>
+          </Link>
+        )}
+      </div>
 
       {isPending ? (
         <p className="muted">Loading books…</p>
@@ -93,13 +108,12 @@ function LevelCard({ level, books }: { level: Level; books: Book[] }) {
     <Link className="level-card" to={`/books/${main.id}`}>
       <span className="level-frame">
         <Cover src={coverUrl(main.id)} level={level} part={main.part} />
-        <span className="cefr">{CEFR[level]}</span>
       </span>
       <span className="level-card-text">
-        <strong>{levelName(level)}</strong>
+        <strong className="level-card-name">{levelName(level)}</strong>
         <span className="muted">
-          <Icon name="layers" size={16} /> {main.units_count} units
-          {books.length > 1 && <span className="level-parts">SB · WB</span>}
+          <span className="cefr">{CEFR[level]}</span>
+          {main.units_count} units
         </span>
       </span>
     </Link>

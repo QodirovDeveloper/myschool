@@ -118,7 +118,7 @@ export function SearchBox() {
           ref={inputRef}
           type="search"
           value={query}
-          placeholder="Search book, level or unit…"
+          placeholder="Find a book or unit…"
           autoComplete="off"
           spellCheck={false}
           role="combobox"

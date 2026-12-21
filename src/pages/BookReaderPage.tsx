@@ -3,14 +3,15 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, logout } from "../api/client";
 import { pagesQuery, queryClient, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
-import type { BookPage, Section, UnitDetail } from "../api/types";
-import { levelName, PART_NAME } from "../format";
+import type { BookPage, Section, UnitDetail, VideoSummary } from "../api/types";
+import { duration, levelName, PART_NAME } from "../format";
 import { type Hotspot, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
 import { saveLastVisit } from "../lib/lastVisit";
 import { useListened } from "../lib/listened";
 import { buildPageIndex } from "../lib/pageIndex";
 import { AnswerSheet } from "../unit/AnswerSheet";
 import { PlayerBar } from "../unit/PlayerBar";
+import { VideoSheet } from "../unit/VideoSheet";
 import { Icon } from "../ui/Icon";
 
 // Page width steps (CSS px); the teacher picks one with − / +, remembered on this PC.
@@ -99,6 +100,7 @@ export function BookReaderPage() {
   });
   const [trackId, setTrackId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [videoId, setVideoId] = useState<number | null>(null);
   const [headHidden, setHeadHidden] = useState(false);
   const scrolledFor = useRef<string | null>(null);
 
@@ -170,6 +172,8 @@ export function BookReaderPage() {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      // An open answer key or video keeps the arrows (the video player seeks with them).
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (e.key === "ArrowRight") nav.current.scrollToIndex(nav.current.current + 1);
       else if (e.key === "ArrowLeft") nav.current.scrollToIndex(nav.current.current - 1);
     }
@@ -184,6 +188,7 @@ export function BookReaderPage() {
   }
 
   const tracks = unitDetail?.tracks ?? [];
+  const videos = unit ? (unitDetail?.videos ?? []) : [];
   const answers = unitDetail ? unitDetail.sections.flatMap((s) => s.exercises).filter((e) => e.has_answers).length : 0;
   const prevUnit = unit && starts.has(unit - 1) ? unit - 1 : null;
   const nextUnit = unit && starts.has(unit + 1) ? unit + 1 : null;
@@ -261,8 +266,21 @@ export function BookReaderPage() {
             <Icon name="logout" />
           </button>
         </div>
-        {tracks.length > 0 && (
-          <div className="reader-chips" aria-label={`Unit ${unit} audio`}>
+        {(videos.length > 0 || tracks.length > 0) && (
+          <div className="reader-chips" aria-label={`Unit ${unit} video and audio`}>
+            {videos.map((v) => (
+              <button
+                key={`video-${v.id}`}
+                type="button"
+                className="chip-video"
+                onClick={() => setVideoId(v.id)}
+                title={v.title ? `Video: ${v.title}` : "Video"}
+              >
+                <Icon name="film" size={16} />
+                {v.kind === "opener" ? "Opener" : v.title || "Video"}
+              </button>
+            ))}
+            {videos.length > 0 && tracks.length > 0 && <span className="chips-divider" aria-hidden="true" />}
             {tracks.map((t) => (
               <button
                 key={t.id}
@@ -299,6 +317,7 @@ export function BookReaderPage() {
         </div>
       ) : (
         <main className="reader-column" style={{ maxWidth: width }}>
+          {videos.length > 0 && <UnitVideos videos={videos} onPlay={setVideoId} />}
           {shown.map((p, i) => (
             <PageView
               key={p.index}
@@ -327,6 +346,31 @@ export function BookReaderPage() {
         <PlayerBar key={trackId} bookId={bookId} trackId={trackId} unit={unitOfTrack(trackId)} onClose={() => setTrackId(null)} />
       )}
       {sheet && <AnswerSheet key={sheet.id} exerciseId={sheet.id} title={sheet.title} onClose={() => setSheet(null)} />}
+      {videoId !== null && videos.length > 0 && (
+        <VideoSheet videos={videos} startId={videoId} unit={unit} onClose={() => setVideoId(null)} />
+      )}
+    </div>
+  );
+}
+
+/** The unit's videos above its first page (the opener belongs to the unit's first page). */
+function UnitVideos({ videos, onPlay }: { videos: VideoSummary[]; onPlay: (id: number) => void }) {
+  return (
+    <div className="unit-videos" role="group" aria-label="Videos of this unit">
+      {videos.map((v) => (
+        <button key={v.id} type="button" className="video-card" onClick={() => onPlay(v.id)}>
+          <span className="video-card-play" aria-hidden="true">
+            <Icon name="play" size={22} />
+          </span>
+          <span className="video-card-text">
+            <span className="video-card-kind">
+              {v.kind === "opener" ? "Opener" : "Video"}
+              {v.duration_sec !== null && ` · ${duration(v.duration_sec)}`}
+            </span>
+            <strong>{v.title || "Video"}</strong>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

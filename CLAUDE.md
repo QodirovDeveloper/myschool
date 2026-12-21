@@ -33,7 +33,10 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `src/unit/Materials.tsx`: exercises + videos + tracks + audio bar, shared by unit and lesson pages.
 - `src/unit/`: `Exercises` (answers fetched on "Show answer"; exercises with `has_answers: false` get "Notes":
   note + Teacher's notes; a note "answers are in the audioscript of track X" shows that transcript), `Listening` (track list + the one
-  sticky `AudioBar`: transcript, −5 s, Restart), `Videos` (one player, opens without autoplay).
+  sticky `AudioBar`: transcript, −5 s, Restart), `Videos` (list; a row opens `VideoSheet`).
+- `src/unit/VideoSheet.tsx`: the one video panel (dark, as big as the screen allows) over the reader,
+  unit and lesson pages: opens paused (`preload="metadata"`, no autoplay), pauses the audio, Escape
+  closes, buttons switch to the unit's other video (opener / main).
 - `src/media/MediaPlayer.tsx`: the only `<audio>`/`<video>`: renews an expired signed URL on
   `error` and resumes, "Try again" + auto retry on `online`; starting one pauses the others.
   Track/video queries: 60 min stale, 90 min gc.
@@ -43,14 +46,18 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 
 ## Design
 - Modelled on the user's earlier site `D:\ikkinchi-miya\ikkinchi-miya\headway-4th` (read-only reference),
-  without its glass effect: warm paper background, white cards, big display titles, unit tiles with
-  serif numbers. Brand: primary `#D20302` (actions), secondary `#FFFFFF`; mint `#12a594` = answers and ✓.
-  Tokens at the top of `src/index.css`.
+  without its glass effect: warm paper background, white cards, big display titles, red unit tiles
+  with sans numbers (Georgia's old-style figures sat unevenly). Brand: primary `#D20302` (actions),
+  secondary `#FFFFFF`; mint `#12a594` = answers and ✓; ink `#1a1d29` = video buttons.
+  Tokens at the top of `src/index.css`. Pages are checked at 1280×720 (e-board at 150 %) and 1920×1080.
 - Top bar (`Layout.tsx`): logo left; pill buttons right (Lesson plans, Teachers for admins, Ctrl+K search,
   Full screen, Log out). The reader route hides it and has its own header (still with Log out).
-- Start page (`BooksPage`): level cards (SB cover, CEFR badge), "Continue reading", My Reading Book "Soon".
-- Book home (`UnitsPage`): tilted cover, stats, Student's Book / Workbook tabs, "Read the book", unit
-  cards with listened progress (open the reader at the unit; else the unit list).
+- Start page (`BooksPage`): hero with "Continue reading" beside it, six level covers in one row (name,
+  CEFR + units under the cover), My Reading Book "Soon".
+- Book home (`UnitsPage`): compact header (tilted cover, stats, SB / WB tabs + "Read the book" in one
+  row), unit cards (tile left, title, listened progress; open the reader at the unit, else the list).
+- Lesson plans (`LessonsPage`): one card per unit with its lessons. Admin: one row per teacher.
+- All answers (`UnitAnswersPage`): two answer cards side by side on wide screens.
 - Reader (`BookReaderPage`): one unit at a time, pages in a column scrolled up and down; the unit's page
   range comes from the exercises (`lib/pageIndex.ts`) or, without exercises, from the audio labels
   (`lib/hotspots.ts`); books with neither show all pages. Only the page on screen ±2 has an image.
@@ -58,6 +65,12 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   answers (exercises with answers but no label get a ✓ chip above the page). ✓ opens
   `unit/AnswerSheet` (answers hidden until tapped, Show all). Player: `unit/PlayerBar` (−5 s, play,
   +5 s, seek, speed, repeat, transcript). Prev/next unit cards; header hides while scrolling down.
+  Videos: dark chips first in the header chip row and two video cards above the unit's first page;
+  both open `VideoSheet` over the book. The API has no position of the printed video icon, so
+  there is no button on the page itself yet.
+- Design preview without a login (never type a password): `npm run dev`, then in the console
+  `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")`; it answers
+  the API calls with made-up data in that tab only; `window.__go(path)` moves without a reload.
 - Audio label positions: `public/hotspots/<book-id>.json` = `{ pages: { <index>: [[track, x, y, w, h]] } }`
   in % of the page, made by `tools/hotspots/detect.js` from the page images (the API has none yet;
   asked in docs/BACKEND_TASKS.uz.md §10). To regenerate: `npm run dev`, log in, then in the browser

@@ -67,7 +67,7 @@ export function Layout() {
       <main className={reading ? "page-reader" : "page"}>
         {/* Keyed by page: a crash on one page doesn't stick after navigating away. */}
         <ErrorBoundary key={pathname}>
-          <Suspense fallback={<p className="muted">Loading…</p>}>
+          <Suspense fallback={<p className="page-loading">Loading…</p>}>
             <Outlet />
           </Suspense>
         </ErrorBoundary>

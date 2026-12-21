@@ -41,25 +41,28 @@ export function LessonsPage() {
       ) : isPending ? (
         <p className="muted">Loading lesson plans…</p>
       ) : (
-        [...byUnit].map(([unit, unitLessons]) => (
-          <section key={unit} className="level">
-            <h2>
-              Unit {unit}
-              {unitLessons[0].title ? `: ${unitLessons[0].title}` : ""}
-            </h2>
-            <div className="unit-grid">
-              {unitLessons.map((lesson) => (
-                <Link key={lesson.number} className="unit" to={`/lessons/${level}/${lesson.number}`}>
-                  <span className="unit-number">{lesson.number}</span>
-                  <div>
-                    <h3>Lesson {lesson.number}</h3>
-                    {lesson.sb_pages && <p className="muted">SB p. {lesson.sb_pages}</p>}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))
+        <div className="lesson-units">
+          {[...byUnit].map(([unit, unitLessons]) => (
+            <section key={unit} className="lesson-unit" aria-label={`Unit ${unit}`}>
+              <h2 className="lesson-unit-head">
+                <span className="unit-tile">{unit}</span>
+                <span>
+                  <span className="lesson-unit-kicker">Unit {unit}</span>
+                  {unitLessons[0].title || `Unit ${unit}`}
+                </span>
+              </h2>
+              <div className="lesson-links">
+                {unitLessons.map((lesson) => (
+                  <Link key={lesson.number} className="lesson-link" to={`/lessons/${level}/${lesson.number}`}>
+                    <strong>Lesson {lesson.number}</strong>
+                    {lesson.sb_pages && <span className="muted">SB p. {lesson.sb_pages}</span>}
+                    <Icon name="arrowRight" size={18} />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       )}
     </>
   );

@@ -59,9 +59,13 @@ export function UnitsPage() {
           </span>
         )}
         <div className="book-hero-text">
-          {book && <span className="cefr">{CEFR[book.level]}</span>}
+          {book && (
+            <p className="book-hero-kicker">
+              <span className="cefr">{CEFR[book.level]}</span>
+              Headway 5th edition · {PART_NAME[book.part]}
+            </p>
+          )}
           <h1 className="hero-title hero-title-book">{book ? levelName(book.level) : bookId}</h1>
-          {book && <p className="muted">Headway 5th edition · {PART_NAME[book.part]}</p>}
           {book && (
             <div className="stats">
               <span className="stat">
@@ -82,25 +86,25 @@ export function UnitsPage() {
               </span>
             </div>
           )}
-          {book && sibling && (
-            <div className="tabs" role="tablist" aria-label="Book">
-              {[book, sibling]
-                .sort((a, b) => (a.part === "sb" ? -1 : b.part === "sb" ? 1 : 0))
-                .map((b) => (
-                  <Link
-                    key={b.id}
-                    role="tab"
-                    aria-selected={b.id === book.id}
-                    className={b.id === book.id ? "tab is-active" : "tab"}
-                    to={`/books/${b.id}`}
-                  >
-                    {PART_NAME[b.part]}
-                  </Link>
-                ))}
-            </div>
-          )}
           {book && (
             <div className="row-actions">
+              {sibling && (
+                <div className="tabs" role="tablist" aria-label="Book">
+                  {[book, sibling]
+                    .sort((a, b) => (a.part === "sb" ? -1 : b.part === "sb" ? 1 : 0))
+                    .map((b) => (
+                      <Link
+                        key={b.id}
+                        role="tab"
+                        aria-selected={b.id === book.id}
+                        className={b.id === book.id ? "tab is-active" : "tab"}
+                        to={`/books/${b.id}`}
+                      >
+                        {PART_NAME[b.part]}
+                      </Link>
+                    ))}
+                </div>
+              )}
               {book.pages_available && (
                 <Link className="btn btn-primary" to={readPath}>
                   <Icon name="book" size={20} />
@@ -188,7 +192,6 @@ function UnitCard({ bookId, unit, pages, readable, heard }: UnitCardProps) {
       <Link className="unit-card-main" to={main}>
         <span className="unit-tile">{unit.number}</span>
         <span className="unit-card-text">
-          <span className="unit-card-kicker">Unit {unit.number}</span>
           <strong>{unitTitle(unit.number, unit.title)}</strong>
           <span className="unit-card-meta">
             {unit.tracks_count > 0 && (

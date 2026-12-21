@@ -61,7 +61,7 @@ export function UnitAnswersPage() {
           {groupBySection(withAnswers).map((group, i) => (
             <section key={i} className="unit-section">
               <h3>{group.title}</h3>
-              <ul className="exercise-list">
+              <ul className="exercise-list answer-cards">
                 {group.exercises.map((exercise) => (
                   <li key={exercise.id} className="exercise">
                     <div className="exercise-row">
