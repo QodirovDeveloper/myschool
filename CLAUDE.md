@@ -81,13 +81,15 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Video icon positions and unit openers (Student's Books): `videos: { <index>: [[kind, unit, x, y, w, h]] }`
   and `units: { <unit>: [opener index, printed page] }` in the same files, made by
   `tools/hotspots/videos.js` (finds the two printed icons by shape, any level colour; openers in page
-  order are units 1, 2, 3 …; "Watch a video" icons only in the lowest quarter of a page, one per unit;
-  Advanced prints no opener icon, so its 12 icons go to units 1–12 in page order). Checked against
-  the video titles. Found: every opener and main video of Beginner–Intermediate SB (Pre-Intermediate
-  unit 5's box is mid-page: card), Advanced's 12 main videos, Upper-Intermediate's openers and 6 of 12
-  main videos. Run it after detect.js (it keeps the labels): logged-in dev tab,
+  order are units 1, 2, 3 …; "Watch a video" icons only in the lowest quarter of a page, one per unit,
+  the circle taken with its soft edge (Upper-Intermediate's thin ring); Advanced prints no opener
+  icon, so its 12 icons of the book's icon size go to units 1–12 in page order). Checked against the
+  video titles. Found: every opener and main video of all six SB, except Advanced's openers (not
+  printed) and Pre-Intermediate unit 5's mid-page box (both get a card). Run it after detect.js (it
+  keeps the labels): logged-in dev tab,
   `tool = await import("/tools/hotspots/videos.js"); await tool.start((await import("/src/api/client.ts")).api)`,
-  progress in `window.__videos` (~5 min); `tool.inspect(api, bookId)` lists what it sees on each page.
+  progress and each unit's match in `window.__videos` (~5 min); for a miss, `tool.inspect(api, bookId)`,
+  `tool.lowCandidates(api, bookId, fromIndex, toIndex)` and `tool.probe(api, bookId, index, x, y)`.
 - Played tracks: `lib/listened.ts` (localStorage). Last book/page: `lib/lastVisit.ts`.
 - Logo: `src/ui/Logo.tsx`, traced from the brand logo (maroon `#821725` mark). Icons: `src/ui/Icon.tsx`.
 

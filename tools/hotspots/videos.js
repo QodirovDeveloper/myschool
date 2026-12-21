@@ -38,6 +38,9 @@ const LOW = 0.75;
 const lum = (r, g, b) => (r * 3 + g * 6 + b) / 10;
 const sat = (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b);
 const isColored = (r, g, b) => sat(r, g, b) > 70 && lum(r, g, b) < 200; // the level's colour
+// The "Watch a video" circle with its soft edge: Upper-Intermediate's thin ring falls apart
+// without the edge pixels.
+const isTinted = (r, g, b) => sat(r, g, b) > 40 && lum(r, g, b) < 215;
 const isDark = (r, g, b) => lum(r, g, b) < 75 && sat(r, g, b) < 40;
 const isWhite = (r, g, b) => lum(r, g, b) > 205 && sat(r, g, b) < 45;
 
@@ -118,7 +121,7 @@ const distance = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.
 const square = (c, min, max) => c.w >= min && c.h >= min && c.w <= max && c.h <= max && Math.abs(c.w - c.h) <= 3;
 
 const KINDS = {
-  main: { shape: isColored, inner: isWhite, min: 9, max: 21 },
+  main: { shape: isTinted, inner: isWhite, min: 9, max: 21 },
   opener: { shape: isDark, inner: isColored, min: 14, max: 44 },
 };
 const templates = { main: [], opener: [] }; // kind → [{ sig, middle }]
@@ -233,6 +236,7 @@ function assign(found, pages, units, labels) {
   const videos = {};
   const unitPages = {};
   const missing = [];
+  const matches = []; // "u3:36 0.111": unit, page index, distance (for checking a run)
   units.forEach((u, k) => {
     const from = starts[k];
     const to = k + 1 < starts.length ? starts[k + 1] - 1 : from + typical - 1;
@@ -248,27 +252,36 @@ function assign(found, pages, units, labels) {
         if (!best || score < best.score) best = { index, i, score };
       }
     }
-    if (best) (videos[best.index] ??= []).push(spot("main", u.number, best.i));
-    else missing.push(u.number);
+    if (best) {
+      (videos[best.index] ??= []).push(spot("main", u.number, best.i));
+      matches.push(`u${u.number}:${best.index} ${best.i.d.toFixed(3)}`);
+    } else missing.push(u.number);
   });
-  return { videos, units: unitPages, missing };
+  return { videos, units: unitPages, missing, matches };
 }
 
 /** No openers: the low "Watch a video" icons from unit 1's first audio label on, in page order. */
 function inOrder(found, units, labels) {
   const from = labelStarts(labels).get(units[0]?.number) ?? 0;
-  const icons = [...found.entries()]
+  const all = [...found.entries()]
     .filter(([index]) => index >= from)
     .sort((a, b) => a[0] - b[0])
     .flatMap(([index, list]) => list.filter((i) => isMain(i, list)).sort((a, b) => a.y - b.y || a.x - b.x).map((i) => ({ index, i })));
+  // Without openers the order alone decides, so keep only circles of the book's icon size (taken
+  // from the closest matches): Advanced's markers in the left margin are a little smaller.
+  const px = (i) => Math.round(i.w * W);
+  const sizes = all.filter((c) => c.i.d <= 0.11).map((c) => px(c.i)).sort((a, b) => a - b);
+  const size = sizes[Math.floor(sizes.length / 2)];
+  const icons = all.filter((c) => Math.abs(px(c.i) - size) <= 1);
   const withMain = units.filter((u) => u.kinds.has("main"));
   if (icons.length !== withMain.length) {
     return { error: `no openers; ${icons.length} video icons for ${withMain.length} units`, videos: {}, units: null };
   }
   const videos = {};
   withMain.forEach((u, k) => (videos[icons[k].index] ??= []).push(spot("main", u.number, icons[k].i)));
+  const matches = withMain.map((u, k) => `u${u.number}:${icons[k].index} ${icons[k].i.d.toFixed(3)}`);
   // Unit ranges come only from openers: none here.
-  return { videos, units: null, missing: [] };
+  return { videos, units: null, missing: [], matches };
 }
 
 /** The book's current hotspots file (audio labels), or an empty one. */
@@ -283,6 +296,45 @@ async function save(bookId, extra) {
   else delete out.units;
   const put = await fetch(`/__hotspots/${bookId}`, { method: "POST", body: JSON.stringify(out) });
   if (!put.ok) throw new Error(`save ${bookId}: ${put.status}`);
+}
+
+/**
+ * Debugging: every coloured shape near a point of one page ([x, y] in % of the page), with
+ * what the checks see: size, share of white in its middle, distance to the reference icons.
+ */
+export async function probe(api, bookId, index, x, y, radius = 4) {
+  if (!templates.main.length) await learn(api);
+  const { pages } = await api(`/books/${bookId}/pages`);
+  const { data, H } = await pixels(pages.find((p) => p.index === index).image_url);
+  const k = KINDS.main;
+  return components(data, H, k.shape)
+    .filter((c) => Math.abs((c.x / W) * 100 - x) < radius && Math.abs((c.y / H) * 100 - y) < radius && c.w > 4)
+    .map((c) => {
+      const sig = signature(data, c, k.shape, k.inner);
+      const d = Math.min(...templates.main.map((t) => distance(sig, t.sig)));
+      return `@${pct(c.x / W)},${pct(c.y / H)} ${c.w}x${c.h}px middle ${middle(data, c, k.inner).toFixed(2)} d ${d.toFixed(3)}`;
+    });
+}
+
+/** Debugging: play-like circles low on the pages from…to, even weak matches (up to `maxD`). */
+export async function lowCandidates(api, bookId, from, to, maxD = 0.35) {
+  if (!templates.main.length) await learn(api);
+  const { pages } = await api(`/books/${bookId}/pages`);
+  const k = KINDS.main;
+  const minMiddle = Math.min(...templates.main.map((t) => t.middle)) * 0.5;
+  const out = [];
+  for (const p of pages.filter((q) => q.index >= from && q.index <= to)) {
+    const { data, H } = await pixels(p.image_url);
+    for (const c of components(data, H, k.shape)) {
+      if (!square(c, k.min, k.max) || c.y / H < LOW) continue;
+      const mid = middle(data, c, k.inner);
+      if (mid < minMiddle) continue;
+      const sig = signature(data, c, k.shape, k.inner);
+      const d = Math.min(...templates.main.map((t) => distance(sig, t.sig)));
+      if (d < maxD) out.push(`${p.index} @${pct(c.x / W)},${pct(c.y / H)} ${c.w}x${c.h}px middle ${mid.toFixed(2)} d ${d.toFixed(3)}`);
+    }
+  }
+  return out;
 }
 
 /** Debugging: every icon-like circle of one book, page by page (nothing is saved). */
@@ -317,6 +369,7 @@ export async function start(api, books = SB_BOOKS) {
         openers: spots.filter((s) => s[0] === "opener").length,
         mains: spots.filter((s) => s[0] === "main").length,
         missingMain: result.missing ?? [],
+        matches: result.matches ?? [],
         error: result.error ?? null,
       };
       if (!result.error) await save(id, result);
