@@ -1,24 +1,30 @@
 import { useMemo } from "react";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
-import { unitQuery, useBooks, useUnits } from "../api/queries";
-import type { UnitDetail, UnitSummary } from "../api/types";
+import { unitQuery, unitsQuery, useBooks } from "../api/queries";
+import type { PageRange, UnitDetail, UnitSummary } from "../api/types";
 import { coverUrl } from "../covers";
-import { CEFR, levelName, PART_NAME, unitTitle } from "../format";
+import { levelName, PART_NAME, unitTitle } from "../format";
 import { unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
 import { buildPageIndex } from "../lib/pageIndex";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 
-/** One book's home: cover, numbers and its units (Student's Book and Workbook are separate books). */
+/**
+ * One book's home: cover, numbers and its units (Student's Book and Workbook are separate
+ * books). Reading books have no units: only "Read the book".
+ */
 export function UnitsPage() {
   const { bookId = "" } = useParams();
   const book = useBooks().data?.find((b) => b.id === bookId);
-  const { data: units, error, isPending, refetch } = useUnits(bookId);
+  const noUnits = book?.units_count === 0;
+  const { data: units, error, isPending, refetch } = useQuery({ ...unitsQuery(bookId), enabled: !noUnits });
 
-  // Unit pages are known only where the book has exercises (SB Beginner–Intermediate).
-  const withExercises = book?.answers_available ?? false;
+  // Each unit's printed pages come from the API. Without them, they are known only from the
+  // exercises (SB Beginner–Intermediate) or the tools' openers and audio labels.
+  const fromApi = units?.some((u) => u.pages) ?? false;
+  const withExercises = (book?.answers_available ?? false) && units !== undefined && !fromApi;
   const results = useQueries({
     queries: (units ?? []).map((u) => ({ ...unitQuery(bookId, u.number), enabled: withExercises })),
   });
@@ -26,19 +32,33 @@ export function UnitsPage() {
   const key = loaded.map((u) => u.number).join(",");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const index = useMemo(() => buildPageIndex(loaded), [bookId, key]);
-
-  // Books without exercises: where each unit starts comes from the audio labels on the pages.
   const hotspots = useHotspots(bookId).data ?? null;
   const hotStarts = useMemo(() => (hotspots ? unitStartsFromHotspots(hotspots) : null), [hotspots]);
 
   const tracks = units?.reduce((n, u) => n + u.tracks_count, 0) ?? 0;
   const videos = units?.reduce((n, u) => n + u.videos_count, 0) ?? 0;
-  // A unit's first printed page: its opener page where the tool found the openers (exact),
-  // else its first exercise page.
+  const answerKey = units?.some((u) => u.answer_pages) ?? false;
+  // A unit's printed pages: from its opener page where the tool found the openers (Student's
+  // Books: the API starts a unit one page after it) to the page before the next opener; else
+  // the API's; else from its first exercise page.
   const openers = hotspots?.units;
-  const startPage = (unit: number) => (openers ? (openers[String(unit)]?.[1] ?? undefined) : index.firstPage.get(unit));
-  const firstPage = startPage(1);
-  const readPath = `/books/${bookId}/read${firstPage ? `?unit=1&page=${firstPage}` : ""}`;
+  const opener = (unit: number) => openers?.[String(unit)]?.[1] ?? undefined;
+  const pagesOf = (u: UnitSummary): [number, number | null] | null => {
+    const from = opener(u.number);
+    if (from !== undefined) {
+      const next = opener(u.number + 1);
+      if (next !== undefined) return [from, next - 1];
+      return u.pages ? [from, Math.max(from, u.pages[1] - (u.pages[0] - from))] : [from, null];
+    }
+    if (u.pages) return u.pages;
+    const first = index.firstPage.get(u.number);
+    const nextFirst = index.firstPage.get(u.number + 1);
+    return first ? [first, nextFirst ? nextFirst - 1 : null] : null;
+  };
+  const firstPage = units?.[0] ? pagesOf(units[0])?.[0] : undefined;
+  const readPath = noUnits
+    ? `/books/${bookId}/read?index=1`
+    : `/books/${bookId}/read${firstPage ? `?unit=${units![0].number}&page=${firstPage}` : ""}`;
 
   return (
     <>
@@ -58,12 +78,11 @@ export function UnitsPage() {
         <div className="book-hero-text">
           {book && (
             <p className="book-hero-kicker">
-              <span className="cefr">{CEFR[book.level]}</span>
-              Headway 5th edition · {PART_NAME[book.part]}
+              {book.part === "rb" ? "MySchool" : "Headway 5th edition"} · {PART_NAME[book.part]}
             </p>
           )}
           <h1 className="hero-title hero-title-book">{book ? levelName(book.level) : bookId}</h1>
-          {book && (
+          {book && !noUnits && (
             <div className="stats">
               <span className="stat">
                 <Icon name="layers" size={18} /> <b>{book.units_count}</b> units
@@ -78,8 +97,9 @@ export function UnitsPage() {
                   <Icon name="film" size={18} /> <b>{videos}</b> videos
                 </span>
               )}
-              <span className={book.answers_available ? "stat" : "stat stat-off"}>
-                <Icon name="check" size={18} /> {book.answers_available ? "Answer keys" : "No answer keys yet"}
+              <span className={book.answers_available || answerKey ? "stat" : "stat stat-off"}>
+                <Icon name="check" size={18} />
+                {book.answers_available ? "Answer keys" : answerKey ? "Answer key pages" : "No answer keys yet"}
               </span>
             </div>
           )}
@@ -92,35 +112,38 @@ export function UnitsPage() {
         </div>
       </header>
 
-      <h2 className="section-title">Units</h2>
-      {isPending && <p className="muted">Loading units…</p>}
-      {error &&
-        (error instanceof ApiError && error.status === 404 ? (
-          <p className="error-box">This book does not exist.</p>
-        ) : (
-          <div className="error-box" role="alert">
-            <p>Could not load the units: {error.message}</p>
-            <button type="button" className="btn" onClick={() => refetch()}>
-              Try again
-            </button>
-          </div>
-        ))}
-      {units && (
-        <div className="unit-cards">
-          {units.map((u) => {
-            const from = startPage(u.number);
-            const next = startPage(u.number + 1);
-            return (
-              <UnitCard
-                key={u.number}
-                bookId={bookId}
-                unit={u}
-                pages={from ? [from, next ? next - 1 : null] : null}
-                readable={(book?.pages_available ?? false) && Boolean(from || hotStarts?.has(u.number))}
-              />
-            );
-          })}
-        </div>
+      {!noUnits && (
+        <>
+          <h2 className="section-title">Units</h2>
+          {isPending && <p className="muted">Loading units…</p>}
+          {error &&
+            (error instanceof ApiError && error.status === 404 ? (
+              <p className="error-box">This book does not exist.</p>
+            ) : (
+              <div className="error-box" role="alert">
+                <p>Could not load the units: {error.message}</p>
+                <button type="button" className="btn" onClick={() => refetch()}>
+                  Try again
+                </button>
+              </div>
+            ))}
+          {units && (
+            <div className="unit-cards">
+              {units.map((u) => {
+                const pages = pagesOf(u);
+                return (
+                  <UnitCard
+                    key={u.number}
+                    bookId={bookId}
+                    unit={u}
+                    pages={pages}
+                    readable={(book?.pages_available ?? false) && Boolean(pages || hotStarts?.has(u.number))}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </>
   );
@@ -129,7 +152,7 @@ export function UnitsPage() {
 type UnitCardProps = {
   bookId: string;
   unit: UnitSummary;
-  pages: [number, number | null] | null;
+  pages: PageRange | [number, number | null] | null;
   readable: boolean;
 };
 

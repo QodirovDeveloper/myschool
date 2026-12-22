@@ -189,3 +189,36 @@ etiladi. Belgi rasmdan o'qilgani uchun ba'zan raqam xato o'qilishi mumkin.
 
 10-banddagi so'rov hali ham kerak: PDF'dan olingan koordinatalar aniqroq bo'ladi va ✓ uchun mashq
 raqamlarining joyini faqat PDF beradi. Backend bergach, frontend o'z faylidan voz kechadi.
+
+## 12. Frontend javobi (FRONTEND_TASKS_2 va _3 bo'yicha, 2026-12-22)
+
+Bajarildi va haqiqiy API bilan tekshirildi:
+- Unit betlari `pages` dan olinadi. Hamma Workbook'lar, Upper-Intermediate va Advanced SB to'g'ri
+  unitda ochiladi; unit kartasi va "Open book" kerakli betni ochadi.
+- `rb` kitoblari bosh sahifada alohida "My Reading Book" bo'limida; to'g'ridan-to'g'ri o'quvchida
+  ochiladi (`?index=1`). `beginner-plus` darajasi "Beginner+" (A1+) bo'lib ko'rsatiladi.
+- Workbook unitida "Answers" tugmasi `answer_pages` betlarini rasm sifatida ko'rsatadi
+  ("Open in the book" bilan kitobning o'zida ham ochiladi).
+- Betdagi `tracks` va `exercises` ishlatiladi: ▶ trek belgisi yonida, ✓ mashq raqami yonida turadi.
+  API joylashtirmagan treklar uchun frontend topgan belgilar qoldi (API belgisi bilan ustma-ust
+  tushmasa); joyi yo'q mashqlarning ✓ i bet ustida ro'yxat bo'lib turadi.
+- `has_note` bo'lsa ham javob tugmasi chiqadi (izoh va audioskript matni bilan).
+
+**Ma'lumotdagi xato — SB unitlarining boshlanish beti.** 5 ta Student's Book'da (Beginner, Elementary,
+Pre-Intermediate, Intermediate, Upper-Intermediate) `pages[0]` unitning ochilish betidan (rasm, sarlavha,
+"Watch the video introduction" turgan bet) bir bet keyin. Masalan, `elementary-sb` 1-unit ochilish beti
+bosma 9-bet, API esa `[10, 19]` beradi, 19-bet esa 2-unitning ochilish beti. Hamma unitda shunday
+(Beginner: 7 → 8, 15 → 16 …). Advanced SB to'g'ri. Workbook'lar to'g'ri (`beginner-wb` 3-unit va
+`intermediate-wb` 4-unit sarlavha betidan boshlanadi). Frontend hozircha SB'da unit boshini o'zi
+topgan ochilish betlaridan oladi. **So'rov:** shu 5 kitobda `pages` ni ochilish betidan boshlang:
+`[9, 18]`, `[19, 28]` …
+
+**Mashq raqami noto'g'ri "1" ga bog'langan.** Bitta betda ikki bo'limning raqami bir xil bo'lsa
+(masalan, oddiy mashq "1" va Grammar Spot qutisidagi "1"), raqam noto'g'risiga bog'lanishi mumkin.
+Misol: `elementary-sb` 12-bet, mashq 9243 (Grammar Spot #1) `(7.4, 12.5)` ga qo'yilgan. Bu "Jason's
+family" bo'limidagi "1 Listen to and read" raqami; Grammar Spot qutisi betning pastrog'ida. Shu holatda ✓
+boshqa mashq yonida chiqadi. **So'rov:** betda bir xil raqam ikki marta bo'lsa, bo'limning joyiga qarab
+tanlang, aniqlab bo'lmasa joylashtirmang.
+
+**Yangilangan FRONTEND_GUIDE.uz.md bizga kelmadi:** qo'limizdagisi 20-dekabrdagi versiya. Yangi
+maydonlar FRONTEND_TASKS_2 dagi misollar bo'yicha qilindi; yangi versiyani yuboring.

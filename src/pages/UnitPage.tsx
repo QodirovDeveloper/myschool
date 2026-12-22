@@ -1,6 +1,11 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useBooks, useUnit } from "../api/queries";
+import { hasKey } from "../api/types";
+import { levelName } from "../format";
+import { useHotspots } from "../lib/hotspots";
+import { AnswerKeySheet } from "../unit/AnswerKeySheet";
 import { Materials } from "../unit/Materials";
 import { Icon } from "../ui/Icon";
 
@@ -14,12 +19,21 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
   const book = useBooks().data?.find((b) => b.id === bookId);
   const valid = Number.isInteger(number) && number > 0;
   const { data: unit, error, isPending, refetch } = useUnit(bookId, number);
+  const [keyOpen, setKeyOpen] = useState(false);
   const unitsPath = `/books/${bookId}`;
 
+  const hotspots = useHotspots(bookId).data;
   const notFound = !valid || (error instanceof ApiError && error.status === 404);
-  // Open the book where this unit starts (exercise pages are section start pages).
-  const firstPage = unit?.sections.flatMap((s) => s.exercises).find((e) => e.page !== null)?.page;
+  // Open the book where this unit starts: its opener page where the tool found it (the API
+  // starts Student's Book units one page later), else its first page from the API, else its
+  // first exercise page (exercise pages are section start pages).
+  const firstPage =
+    hotspots?.units?.[String(number)]?.[1] ??
+    unit?.pages?.[0] ??
+    unit?.sections.flatMap((s) => s.exercises).find((e) => e.page !== null)?.page;
   const readerPath = `${unitsPath}/read?unit=${number}${firstPage ? `&page=${firstPage}` : ""}`;
+  // Workbooks: the answers are the Answer key pages at the back of the book.
+  const keyPages = unit?.answer_pages ?? null;
 
   return (
     <>
@@ -40,8 +54,14 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
             <Icon name="arrowRight" size={20} />
           </Link>
         )}
+        {keyPages && (
+          <button type="button" className="btn btn-soft nav-end" onClick={() => setKeyOpen(true)}>
+            <Icon name="check" size={20} />
+            Answers
+          </button>
+        )}
         {valid && book?.pages_available && (
-          <Link className="btn btn-primary nav-end" to={readerPath}>
+          <Link className={keyPages ? "btn btn-primary" : "btn btn-primary nav-end"} to={readerPath}>
             <Icon name="book" size={20} />
             Open book
           </Link>
@@ -74,15 +94,18 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
           sections={unit.sections}
           tracks={unit.tracks}
           videos={unit.videos}
-          answersAvailable={book?.answers_available ?? true}
+          answersAvailable={(book?.answers_available ?? true) || keyPages !== null}
           readerUnit={book?.pages_available ? number : undefined}
+          unit={number}
+          playerSubtitle={book ? `${levelName(book.level)} · Unit ${number}` : undefined}
           allAnswersPath={
-            (book?.answers_available ?? true) && unit.sections.some((s) => s.exercises.some((e) => e.has_answers))
+            (book?.answers_available ?? true) && unit.sections.some((s) => s.exercises.some(hasKey))
               ? `${unitsPath}/units/${number}/answers`
               : undefined
           }
         />
       )}
+      {keyOpen && keyPages && <AnswerKeySheet bookId={bookId} unit={number} pages={keyPages} onClose={() => setKeyOpen(false)} />}
     </>
   );
 }

@@ -17,9 +17,10 @@ const startOf = (s: Section) => s.exercises.find((e) => e.page !== null)?.page ?
 /**
  * Exercise `page` is the page where its section starts; a section runs until the next
  * section starts (and may share that page). The last section of a unit runs until the page
- * before the next unit.
+ * before the next unit, or to the unit's last page (`lastPage`, from the API) when the next
+ * unit is not loaded.
  */
-export function buildPageIndex(units: UnitDetail[]): PageIndex {
+export function buildPageIndex(units: UnitDetail[], lastPage?: Map<number, number>): PageIndex {
   const sorted = [...units].sort((a, b) => a.number - b.number);
   const firstPage = new Map<number, number>();
   for (const u of sorted) {
@@ -34,7 +35,7 @@ export function buildPageIndex(units: UnitDetail[]): PageIndex {
       const start = starts[i];
       if (start === null) return;
       const nextStart = starts.slice(i + 1).find((p) => p !== null);
-      const end = nextStart ?? (nextUnitFirst != null ? nextUnitFirst - 1 : start + 1);
+      const end = nextStart ?? (nextUnitFirst != null ? nextUnitFirst - 1 : (lastPage?.get(u.number) ?? start + 1));
       for (let p = start; p <= Math.max(start, end); p++) {
         const entry = byPage.get(p) ?? { unit: u.number, sections: [] };
         entry.sections.push(section);

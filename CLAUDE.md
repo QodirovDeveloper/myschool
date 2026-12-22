@@ -1,7 +1,8 @@
 # MySchool Headway — frontend
 
 Teacher-only web app for classroom e-boards (big touch screens, slow PCs and internet).
-Shows Headway books: units, exercises + answers, listening (audio + transcript), videos.
+Shows Headway books: units, exercises + answers, listening (audio + transcript), videos; and MySchool's
+own My Reading Books (pages only).
 Backend is external, no backend code here: `https://api.myschool.memortech.uz/api/v1`
 (Swagger: https://api.myschool.memortech.uz/docs).
 
@@ -17,30 +18,41 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 ## Code map
 - `src/api/client.ts`: tokens, single-flight refresh, `api<T>()`, `ApiError` (status 0 = network).
 - `src/api/queries.ts`: QueryClient (30 min `staleTime`, no 4xx retries) and query hooks.
-- `src/api/types.ts`: API shapes, `LEVELS` order. `src/covers.ts`: book ids that have a cover.
+- `src/api/types.ts`: API shapes, `LEVELS` order (`beginner-plus` exists only for Reading books), parts
+  `sb` / `wb` / `rb`, `hasKey` (answers or a Teacher's Book note: `has_answers || has_note`).
+  `src/covers.ts`: book ids that have a cover; Reading books (`<level>-rb`) use `<level>-reading.webp`.
 - `src/auth/`: `useSignedIn`, `RequireAuth`. `src/Layout.tsx`: top nav and a per-page `ErrorBoundary`.
 - `src/App.tsx`: only Login and Books are in the first bundle; other pages are `React.lazy` chunks
   (Layout prefetches Units/Unit when idle). Budget from the backend: first-load JS ≤ 150 KB gzip, CSS ≤ 30 KB.
 - `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`),
-  `BookReaderPage` (`/books/:bookId/read?page=N|index=N&unit=N`: page images, ±1 neighbours preloaded,
-  "On this page" exercises of the unit; exercise `page` = section start page),
+  `BookReaderPage` (`/books/:bookId/read?page=N|index=N&unit=N`: one unit's pages; a page outside
+  every unit opens the run of such pages around it (contents, audioscripts, Answer key); books
+  without units show all pages; exercise `page` = section start page),
   `UnitPage` (`/books/:bookId/units/:unit`),
   `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `AdminTeachersPage` (`/admin/teachers`, admin only).
   UI text is English.
 - No lesson plans: the user removed them (the API's `/courses/{level}/lessons` is not used).
+- `src/lib/unitRanges.ts`: unit page ranges as PDF indexes from the API's printed `pages`
+  (`rangesFromApi`), Student's Book starts moved to our opener pages (`withOpeners`, see Reader),
+  the old start-page fallback (`rangesFromStarts`), `unitAt`, `outsideUnits`, `unitsAround`.
 - `src/unit/Materials.tsx`: the unit page's exercises + videos + tracks + audio bar.
-- `src/unit/`: `Exercises` (answers fetched on "Show answer"; exercises with `has_answers: false` get "Notes":
-  note + Teacher's notes; a note "answers are in the audioscript of track X" shows that transcript), `Listening` (track list + the one
-  sticky `AudioBar`: transcript, −5 s, Restart), `Videos` (list; a row opens `VideoSheet`).
+- `src/unit/AnswerKeySheet.tsx`: a Workbook unit's answers = its `answer_pages` (the Answer key at the
+  back, as page images: OCR misreads them) in a wide sheet; "Open in the book" opens them in the
+  reader. `src/unit/PageImage.tsx`: one page image, renews an expired signed link once.
+- `src/unit/`: `Exercises` (answers fetched on "Show answer", also for `has_note` exercises; the others get
+  "Notes": Teacher's notes; a note "answers are in the audioscript of track X" shows that transcript), `Listening` (the track
+  list), `PlayerBar` (the one audio player of the reader and the unit page), `Videos` (list; a row opens `VideoSheet`).
 - `src/unit/VideoSheet.tsx`: the one video panel (dark, as big as the screen allows) over the reader
   and the unit page: opens paused (`preload="metadata"`, no autoplay), pauses the audio, Escape
   closes, buttons switch to the unit's other video (opener / main).
 - `src/media/MediaPlayer.tsx`: the only `<audio>`/`<video>`: renews an expired signed URL on
   `error` and resumes, "Try again" + auto retry on `online`; starting one pauses the others.
   Track/video queries: 60 min stale, 90 min gc.
-- `src/format.ts`: `levelName`, `PART_NAME`, `unitTitle` (empty title → "Unit N").
-- Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp` (no API yet).
-  Advanced has no cover: text placeholder.
+- `src/format.ts`: `levelName` ("beginner-plus" → "Beginner+"), `PART_NAME`, `bookPath` (Reading books
+  open straight in the reader), `unitGradient` (each unit's colour in the reader and player, from
+  headway-4th), `unitTitle` (empty title → "Unit N").
+- Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp`.
+  Advanced and Beginner+ have no cover: drawn placeholder.
 
 ## Design
 - Modelled on the user's earlier site `D:\ikkinchi-miya\ikkinchi-miya\headway-4th` (read-only reference),
@@ -53,41 +65,62 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Top bar (`Layout.tsx`): logo left; pill buttons right (Teachers for admins, Ctrl+K search,
   Full screen, Log out), 42 px, icon-only under 900 px; on phones the search takes the whole second
   line. The reader route hides it and has its own header (still with Log out).
-- Start page (`BooksPage`): compact hero, then two shelves, "Student's Books" and "Workbooks", six
-  covers each (under a cover: name; CEFR + units; audio and video counts from the book's unit list),
-  My Reading Book "Soon". No "Continue reading" (the user did not want it).
+- Start page (`BooksPage`): compact hero ("Headway from Beginner to Advanced"), then three shelves,
+  "Student's Books", "Workbooks" (six covers each; under a cover: name; units; audio and video counts
+  from the book's unit list) and "My Reading Book" (4 books, open straight in the reader at
+  `?index=1`); "Coming soon" only for reading covers the API has no book for. No "Continue reading"
+  and no CEFR levels (A1 … C1) anywhere: the user removed both.
 - Book home (`UnitsPage`): one book only (Student's Book and Workbook are separate books, no tabs):
   compact header (tilted cover, stats, "Read the book"; on phones a small cover beside the title),
   unit cards (tile left, title, tracks / videos / pages; no listened progress, no second link: the
-  whole card opens the reader at the unit, or the unit page when the book can't be read).
+  whole card opens the reader at the unit, or the unit page when the book can't be read). Reading
+  books (no units): header and "Read the book" only. Workbooks: "Answer key pages" stat.
+- Unit page: Workbooks get "Answers" (mint) next to "Open book": the `AnswerKeySheet`.
 - Teachers (`AdminTeachersPage`, admin only): one row per teacher.
 - All answers (`UnitAnswersPage`): two answer cards side by side on wide screens.
-- Reader (`BookReaderPage`): one unit at a time, pages in a column scrolled up and down; the unit's page
-  range starts at its opener page (`units` in the hotspots file, Student's Books), else at its first
-  exercise page (`lib/pageIndex.ts`), else at its first audio label (`lib/hotspots.ts`); books with
-  none of these show all pages. Only the page on screen ±2 has an image.
-  Nothing is drawn over the print (the user found boxes on the labels got in the way of reading):
-  the track labels and printed video icons are invisible tap areas (the playing label gets a thin
-  ring), and their buttons sit in margin rails beside the same row, on the nearer side of the page:
-  ▶ track, ✓ answers of its exercise, "Intro" / "Video" (the column keeps 132 px a side for them,
-  `RAIL`; under 900 px they go just inside the page edge). Exercises with answers but no label and
-  videos the book does not print (Advanced's openers: spot with w = h = 0) get a chip above their
-  page; plus dark video chips first in the header chip row. ✓ opens `unit/AnswerSheet` (answers
-  hidden until tapped, Show all); videos open `VideoSheet` over the book; a video without a spot
-  gets a card above the unit's first page. Player: `unit/PlayerBar` (−5 s, play, +5 s, seek, speed,
-  repeat, transcript; on phones two lines). Prev/next unit cards. The last unit's range reaches its
-  video icons. Header (the user found it covered too much of the book): 40 px buttons, 34 px chips,
-  two rows on every screen (the user wants the media chips on their own lower row): back, unit,
-  title + meta, Unit list, zoom, full screen, log out; below them the videos and tracks in one line,
-  without a scrollbar (fade at the right end, swipe or mouse wheel: `ChipRow`); 93 px in all; it
-  hides while scrolling down. Under 900 px: Unit list icon-only (with search,
-  the only way to the unit page), no zoom (the page fills the width), smaller rail buttons.
+- Reader (`BookReaderPage`): one unit at a time, pages in a column scrolled up and down. Unit pages
+  come from the API's `pages` (`lib/unitRanges.ts`), but in the Student's Books a unit starts at its
+  opener page (`units` in the hotspots file) and runs to the page before the next opener: in 5 of the 6
+  SB the API starts one page after the opener (reported in docs/BACKEND_TASKS.uz.md §12; Advanced and
+  all Workbooks match). Without API ranges: opener, else first exercise page, else first audio label.
+  A page outside every unit opens the run of such pages around it (the Answer key, audioscripts);
+  Reading books show all pages, labelled by their order ("p. 5" = 5th image: `page` is null).
+  Only the page on screen ±2 has an image.
+  Header, page marks and player copy headway-4th (the user asked for it on 2026-12-22; the earlier
+  margin rails and "nothing drawn over the print" are gone), in our colours, without its glass,
+  pulse and animations (weak GPUs):
+  - Header: a floating card 8 px from the top (as wide as the pages, at least 680 px; full width
+    under 900 px): 36 px round frameless buttons (back, Unit list, zoom −/+, full screen, log out),
+    the unit tile in the unit's colour (`unitGradient`), title + meta (11 px), Workbooks' mint
+    "Answers" pill (`AnswerKeySheet`); below, the media chips in one line (the user wants them on their
+    own lower row): dark video chips, then 28 px track chips (mint ✓ once heard, equaliser bars while
+    playing), no scrollbar (fade, swipe or mouse wheel: `ChipRow`). It tucks itself away after 6 s
+    untouched or when scrolling down (scrolls we cause don't count); scrolling up, touching it or the
+    "Unit 1 · p. 10 ⌄" tab brings it back. Under 900 px Answers is icon-only, no zoom (the pages fill
+    the width).
+  - On the page: each printed track label is an outlined button (red; green once heard; filled with a
+    halo while playing), printed video icons have a dark ring, and a small see-through mint ✓ sits
+    just left of the exercise number (`left: max(2px, x% − 12px)`, translate −66 %, like headway-4th).
+    Labels: the API's page `tracks`, plus ours (public/hotspots) for tracks the API placed on no page,
+    if they don't overlap one of its labels. ✓ (answers or a note, `hasKey`): at the printed exercise
+    number (the API's page `exercises`), else just left of its track label, else a chip above its
+    section's page (the list the backend asked to keep). Videos the book does not print (Advanced's
+    openers: spot with w = h = 0) get a chip above their page. Page frames: white, 24 px corners,
+    the page number in a dark pill.
+  - Player (`unit/PlayerBar`, also on the unit page): a floating card like the header; one row on
+    wide screens (track tile in the unit's colour, title + "Elementary · Unit 1", −5 s / play / +5 s,
+    seek bar showing played and loaded, speed, repeat, transcript, close), two rows on phones.
+  ✓ opens `unit/AnswerSheet` (answers hidden until tapped, Show all); videos open `VideoSheet` over
+  the book; a video without a spot gets a card above the unit's first page. Prev/next unit cards
+  (also below the back matter). The last unit's range reaches its video icons. Back goes to the book
+  page, or to the start page for books without units.
 - Design preview without a login (never type a password): `npm run dev`, then in the console
   `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")`; it answers
   the API calls with made-up data in that tab only; `window.__go(path)` moves without a reload.
-- Audio label positions: `public/hotspots/<book-id>.json` = `{ pages: { <index>: [[track, x, y, w, h]] } }`
-  in % of the page, made by `tools/hotspots/detect.js` from the page images (the API has none yet;
-  asked in docs/BACKEND_TASKS.uz.md §10). To regenerate: `npm run dev`, log in, then in the browser
+- Audio label positions: the API now gives them per page (`tracks`, `exercises`; better coverage, checked
+  against the book data). Ours remain the fallback for tracks it placed nowhere:
+  `public/hotspots/<book-id>.json` = `{ pages: { <index>: [[track, x, y, w, h]] } }` in % of the page,
+  made by `tools/hotspots/detect.js` from the page images. To regenerate: `npm run dev`, log in, then in the browser
   console: `tool = await import("/tools/hotspots/detect.js"); tool.start((await import("/src/api/client.ts")).api)`
   and watch `window.__hotspots`. `vite.config.ts` adds the dev-only `/media` proxy and `/__hotspots` save.
   Misread numbers checked by eye against the pages are in `tools/hotspots/fixes.json` (40 labels, e.g.
@@ -111,16 +144,21 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 
 ## Stack
 - Vite + React + TypeScript + TanStack Query + React Router (`react-router` package).
-- Light UI, plain CSS in `src/index.css`, touch targets 46 px (header buttons 40 px, chips and rail
-  buttons 34 px, 30 px under 900 px), no animations, no blur filters, shadows only on a few big
-  elements (weak e-board GPUs). Never `fetch(..., { cache: "no-store" })`.
+- Light UI, plain CSS in `src/index.css`, touch targets 46 px (reader header and player buttons 36 px,
+  chips 28 px, the ✓ dots 20 × 16 px with a larger invisible tap area), no animations, no blur
+  filters, shadows only on a few big elements (weak e-board GPUs). Never `fetch(..., { cache: "no-store" })`.
 - Minimal dependencies: ask before adding one.
 
 ## Docs (read only when the task needs them)
 - `docs/FRONTEND_GUIDE.uz.md`: full API guide (endpoints, JSON shapes, auth code, admin). Read before writing API code.
 - `docs/online_kitob_platformasi_reja.txt`: product plan.
-- `docs/BACKEND_TASKS.uz.md`: what we asked the backend for (book pages endpoint, data fixes, CORS, deploy).
+- `docs/BACKEND_TASKS.uz.md`: what we asked the backend for (book pages endpoint, data fixes, CORS, deploy;
+  §12: our answer to FRONTEND_TASKS_2/3 and the Student's Book unit start error).
 - `docs/FRONTEND_TASKS.uz.md`: the backend's answer and rules for us (size budget, pages, cache, data notes).
+- `docs/FRONTEND_TASKS_2.uz.md` (2026-12-21): page `tracks` / `exercises`, unit `pages`, `has_note`,
+  Reading books (`rb`), Workbook `answer_pages`. `docs/FRONTEND_TASKS_3.uz.md` (2026-12-22): the urgent
+  fixes (unit pages for every book, Reading shelf, Workbook answers). FRONTEND_GUIDE.uz.md is still the
+  2026-12-20 version: the backend's update did not arrive.
 
 ## API rules that are easy to get wrong
 - `Authorization: Bearer <access>` on every call except login/refresh. Access token 60 min, refresh 7 days.
@@ -138,7 +176,8 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 
 ## Not in the API: don't invent endpoints, ask
 The plan wants student Class Code login, My Reading Book, HTML tests and a Kids level.
-The backend has none of them, and its levels are `beginner` … `advanced`, not "Level 1–5".
+My Reading Book now exists (4 books, `part: "rb"`, pages only, one more level `beginner-plus`);
+the rest does not, and the levels are `beginner` … `advanced`, not "Level 1–5".
 Class Code: don't build until the manager approves (the site is teacher-only for now).
 Book pages exist: `GET /books/{id}/pages` (`pages_available` on books); ask for `thumb_url` before any page list.
 

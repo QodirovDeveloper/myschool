@@ -1,10 +1,26 @@
 import type { Book, Level } from "./api/types";
 
-/** "pre-intermediate" → "Pre-Intermediate" */
+/** "pre-intermediate" → "Pre-Intermediate"; "beginner-plus" → "Beginner+" */
 export const levelName = (level: Level): string =>
-  level.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("-");
+  level === "beginner-plus" ? "Beginner+" : level.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("-");
 
-export const PART_NAME: Record<Book["part"], string> = { sb: "Student's Book", wb: "Workbook" };
+export const PART_NAME: Record<Book["part"], string> = { sb: "Student's Book", wb: "Workbook", rb: "My Reading Book" };
+
+/** A book with units opens its unit list; a Reading book (pages only) opens straight in the reader. */
+export const bookPath = (b: Book): string => (b.units_count > 0 ? `/books/${b.id}` : `/books/${b.id}/read?index=1`);
+
+// Each unit's colour in the reader (unit tile, player), like headway-4th: Tailwind's 500/400
+// gradient stops; pages outside the units are slate.
+const UNIT_COLOURS = [
+  ["#f43f5e", "#fb923c"], ["#f59e0b", "#facc15"], ["#84cc16", "#10b981"], ["#10b981", "#2dd4bf"],
+  ["#06b6d4", "#0ea5e9"], ["#0ea5e9", "#6366f1"], ["#6366f1", "#8b5cf6"], ["#8b5cf6", "#d946ef"],
+  ["#d946ef", "#ec4899"], ["#ec4899", "#f43f5e"], ["#f97316", "#f59e0b"], ["#14b8a6", "#06b6d4"],
+  ["#ef4444", "#fb7185"], ["#3b82f6", "#22d3ee"],
+];
+export const unitGradient = (unit: number | null): string => {
+  const [a, b] = unit ? UNIT_COLOURS[(unit - 1) % UNIT_COLOURS.length] : ["#64748b", "#334155"];
+  return `linear-gradient(135deg, ${a}, ${b})`;
+};
 
 /** Unit titles can be empty (Upper-Intermediate, Advanced). */
 export const unitTitle = (number: number, title: string): string => title || `Unit ${number}`;
@@ -15,13 +31,3 @@ export function duration(sec: number | null): string {
   const s = Math.round(sec);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
-
-/** CEFR level shown on level badges (Headway 5th edition). */
-export const CEFR: Record<Level, string> = {
-  beginner: "A1",
-  elementary: "A2",
-  "pre-intermediate": "B1",
-  intermediate: "B1+",
-  "upper-intermediate": "B2",
-  advanced: "C1",
-};

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { Section, TrackSummary, VideoSummary } from "../api/types";
 import { Exercises } from "./Exercises";
-import { AudioBar, TrackList } from "./Listening";
+import { TrackList } from "./Listening";
+import { PlayerBar } from "./PlayerBar";
 import { Videos } from "./Videos";
 import { Icon } from "../ui/Icon";
 
@@ -15,10 +16,13 @@ type Props = {
   allAnswersPath?: string;
   /** Set when the book has page images: exercise pages open the reader on this unit. */
   readerUnit?: number;
+  /** The unit, for the player's colour and second line ("Elementary · Unit 1"). */
+  unit: number;
+  playerSubtitle?: string;
 };
 
 /** The unit page's exercises, videos, track list and its one audio player. */
-export function Materials({ bookId, sections, tracks, videos, answersAvailable, allAnswersPath, readerUnit }: Props) {
+export function Materials({ bookId, sections, tracks, videos, answersAvailable, allAnswersPath, readerUnit, unit, playerSubtitle }: Props) {
   const [trackId, setTrackId] = useState<string | null>(null);
 
   return (
@@ -61,7 +65,7 @@ export function Materials({ bookId, sections, tracks, videos, answersAvailable, 
       </div>
 
       {trackId && (
-        <AudioBar key={trackId} bookId={bookId} trackId={trackId} onClose={() => setTrackId(null)} />
+        <PlayerBar key={trackId} bookId={bookId} trackId={trackId} unit={unit} subtitle={playerSubtitle} onClose={() => setTrackId(null)} />
       )}
     </>
   );

@@ -8,11 +8,15 @@ const COVERS = new Set([
   "upper-intermediate-sb", "upper-intermediate-wb",
 ]);
 
-export const coverUrl = (bookId: string): string | null =>
-  COVERS.has(bookId) ? `/covers/${bookId}.webp` : null;
-
-// My Reading Book covers (no books in the API yet: shown as "coming soon").
+// My Reading Book covers by level (Beginner+ has none yet).
 const READING_COVERS = new Set(["beginner", "elementary", "pre-intermediate", "intermediate", "upper-intermediate"]);
 
 export const readingCoverUrl = (level: string): string | null =>
   READING_COVERS.has(level) ? `/covers/${level}-reading.webp` : null;
+
+/** Reading books are "<level>-rb" in the API; their covers are "<level>-reading.webp". */
+export const coverUrl = (bookId: string): string | null => {
+  if (COVERS.has(bookId)) return `/covers/${bookId}.webp`;
+  const reading = /^(.+)-rb$/.exec(bookId);
+  return reading ? readingCoverUrl(reading[1]) : null;
+};

@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import type { BookPage } from "../api/types";
 
 /**
  * Where the audio track labels are on the book pages: [track, x, y, w, h] in % of the page.
- * Made by tools/hotspots from the page images (the API has no positions yet) and served as
- * static files: public/hotspots/<book-id>.json. Books without a file simply have none.
+ * The API now gives them per page (`tracks`); our own detection (tools/hotspots, served as
+ * public/hotspots/<book-id>.json) fills gaps and has the video icons and unit openers.
  */
 export type Hotspot = [track: string, x: number, y: number, w: number, h: number];
 /** A printed video icon: the unit opener's "Watch the video introduction" or "Watch a video". */
@@ -29,6 +30,30 @@ export const useHotspots = (bookId: string) =>
     staleTime: Infinity,
     gcTime: Infinity,
   });
+
+const overlaps = (a: Hotspot, b: Hotspot) => a[1] < b[1] + b[3] && b[1] < a[1] + a[3] && a[2] < b[2] + b[4] && b[2] < a[2] + a[4];
+
+/**
+ * Track labels per page index: the API's (checked against the book data by the backend), plus
+ * ours for tracks the API placed on no page, unless they overlap one of its labels (then ours
+ * is a misread). Without API positions at all, ours alone.
+ */
+export function trackSpots(pages: BookPage[], local: BookHotspots | null): Map<number, Hotspot[]> {
+  const out = new Map<number, Hotspot[]>();
+  const fromApi = new Set<string>();
+  for (const p of pages) {
+    const list = (p.tracks ?? []).map((t): Hotspot => [t.id, t.x, t.y, t.w, t.h]);
+    for (const [id] of list) fromApi.add(id);
+    if (list.length) out.set(p.index, list);
+  }
+  for (const [key, spots] of Object.entries(local?.pages ?? {})) {
+    const index = Number(key);
+    const api = out.get(index) ?? [];
+    const extra = spots.filter((s) => !fromApi.has(s[0]) && !api.some((a) => overlaps(a, s)));
+    if (extra.length) out.set(index, [...api, ...extra]);
+  }
+  return out;
+}
 
 /** Unit → PDF index of its opener page, where the tool found the openers (else empty). */
 export function unitOpeners(h: BookHotspots | null | undefined): Map<number, number> {

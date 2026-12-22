@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { trackQuery, useExercise } from "../api/queries";
-import type { ExerciseDetail, ExerciseSummary, Section } from "../api/types";
+import { type ExerciseDetail, type ExerciseSummary, hasKey, type Section } from "../api/types";
 import { Icon } from "../ui/Icon";
 
 type PlayTrack = (trackId: string) => void;
@@ -88,9 +88,9 @@ function ExerciseItem({ exercise, onPlayTrack, pageHref }: { exercise: ExerciseS
               {trackId}
             </button>
           ))}
-          {/* Without written answers there can still be a note ("answers are in the audioscript")
-              and Teacher's Book notes: offer them, loaded on demand like answers. */}
-          {exercise.has_answers ? (
+          {/* A note ("answers are in the audioscript", `has_note`) counts as an answer; without
+              either there can still be Teacher's Book notes: offer them, loaded on demand too. */}
+          {hasKey(exercise) ? (
             <button type="button" className="btn btn-soft" aria-expanded={open} onClick={() => setOpen(!open)}>
               <Icon name="eye" size={20} />
               {open ? "Hide answer" : "Show answer"}
@@ -103,7 +103,7 @@ function ExerciseItem({ exercise, onPlayTrack, pageHref }: { exercise: ExerciseS
           )}
         </span>
       </div>
-      {open && <AnswerPanel id={exercise.id} mode={exercise.has_answers ? "answer" : "notes"} />}
+      {open && <AnswerPanel id={exercise.id} mode={hasKey(exercise) ? "answer" : "notes"} />}
     </li>
   );
 }

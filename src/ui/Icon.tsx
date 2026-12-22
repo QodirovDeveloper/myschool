@@ -111,6 +111,15 @@ const PATHS = {
     </>
   ),
   minus: <path d="M5 12h14" />,
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  /** The playing track's chip: equaliser bars (still: no animations on e-boards). */
+  bars: (
+    <>
+      <rect x="4" y="9" width="4" height="11" rx="1.5" fill="currentColor" stroke="none" />
+      <rect x="10" y="4" width="4" height="16" rx="1.5" fill="currentColor" stroke="none" />
+      <rect x="16" y="12" width="4" height="8" rx="1.5" fill="currentColor" stroke="none" />
+    </>
+  ),
   eyeOff: (
     <>
       <path d="M3 3l18 18" />

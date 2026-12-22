@@ -3,7 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { unitsQuery, useBooks } from "../api/queries";
 import { LEVELS, type Book } from "../api/types";
-import { levelName, PART_NAME, unitTitle } from "../format";
+import { bookPath, levelName, PART_NAME, unitTitle } from "../format";
 import { Icon } from "./Icon";
 
 type Result = { key: string; path: string; title: string; detail: string; kind: "book" | "unit" };
@@ -12,7 +12,8 @@ const MAX_BOOKS = 4;
 const MAX_UNITS = 8;
 
 const normalize = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
-const bookOrder = (b: Book) => LEVELS.indexOf(b.level) * 2 + (b.part === "sb" ? 0 : 1);
+const PARTS: Book["part"][] = ["sb", "wb", "rb"];
+const bookOrder = (b: Book) => LEVELS.indexOf(b.level) * PARTS.length + PARTS.indexOf(b.part);
 
 /** Every word must match: numbers match a unit number exactly ("unit 3" is not "unit 13"). */
 function matches(tokens: string[], text: string, unitNumber?: number): boolean {
@@ -34,7 +35,8 @@ export function SearchBox() {
 
   const booksData = useBooks().data;
   const books = useMemo(() => [...(booksData ?? [])].sort((a, b) => bookOrder(a) - bookOrder(b)), [booksData]);
-  const unitLists = useQueries({ queries: books.map((b) => ({ ...unitsQuery(b.id), enabled: used })) });
+  // Reading books have no units: nothing to fetch for them.
+  const unitLists = useQueries({ queries: books.map((b) => ({ ...unitsQuery(b.id), enabled: used && b.units_count > 0 })) });
   const loadingUnits = used && unitLists.some((q) => q.isPending);
 
   useEffect(() => {
@@ -58,9 +60,9 @@ export function SearchBox() {
       if (matches(tokens, text)) {
         results.push({
           key: book.id,
-          path: `/books/${book.id}`,
+          path: bookPath(book),
           title: book.title,
-          detail: `${book.units_count} units`,
+          detail: book.units_count > 0 ? `${book.units_count} units` : PART_NAME[book.part],
           kind: "book",
         });
       }

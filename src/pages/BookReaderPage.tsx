@@ -3,12 +3,15 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, logout } from "../api/client";
 import { pagesQuery, queryClient, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
-import type { BookPage, Section, UnitDetail, VideoSummary } from "../api/types";
-import { duration, levelName, PART_NAME } from "../format";
-import { type Hotspot, type VideoSpot, unitOpeners, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
+import { type BookPage, type ExerciseSummary, hasKey, type Section, type UnitDetail, type VideoSummary } from "../api/types";
+import { duration, levelName, PART_NAME, unitGradient } from "../format";
+import { type Hotspot, trackSpots, type VideoSpot, unitOpeners, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
 import { useListened } from "../lib/listened";
 import { buildPageIndex } from "../lib/pageIndex";
+import { indexByPrinted, outsideUnits, rangesFromApi, rangesFromStarts, type UnitRanges, unitAt, unitsAround, withOpeners } from "../lib/unitRanges";
+import { AnswerKeySheet } from "../unit/AnswerKeySheet";
 import { AnswerSheet } from "../unit/AnswerSheet";
+import { PageImage } from "../unit/PageImage";
 import { PlayerBar } from "../unit/PlayerBar";
 import { VideoSheet } from "../unit/VideoSheet";
 import { Icon } from "../ui/Icon";
@@ -18,19 +21,21 @@ const WIDTHS = [560, 660, 760, 880, 1020, 1200];
 const ZOOM_KEY = "reader-zoom";
 // Pages with a loaded image around the one on screen (the rest are empty frames).
 const NEAR = 2;
-// Room on each side of the page for the margin buttons (keep in step with .reader-column).
-const RAIL = 132;
+// The page column's side padding (keep in step with .reader-column).
+const SIDE = 16;
 
 type Sheet = { id: number; title: string };
+/** An exercise of the open unit, with the title of its answer key. */
+type KeyedExercise = { exercise: ExerciseSummary; sheet: Sheet };
 
-const pageLabel = (p: BookPage) => (p.page !== null ? `p. ${p.page}` : p.index === 1 ? "Cover" : "—");
 const unitOfTrack = (t: string) => Number(t.split(".")[0]) || null;
 
 /**
  * The book, one unit at a time, as a column of pages scrolled up and down (like headway-4th).
- * Audio buttons sit on the track labels of the page (positions from tools/hotspots) and ✓ next
- * to them opens the answer key. URL: /books/:bookId/read?unit=3 (&page=30 printed or &index=33).
- * Books whose units can't be placed on pages show all their pages.
+ * URL: /books/:bookId/read?unit=3 (&page=30 printed or &index=33). Unit pages come from the
+ * API (`pages` of each unit). A page outside every unit (contents, audioscripts, Answer key)
+ * opens with the run of such pages around it; books without units (Reading books) show all
+ * their pages. ▶ and ✓ sit in the margin beside the printed track labels and exercise numbers.
  */
 export function BookReaderPage() {
   const { bookId = "" } = useParams();
@@ -42,65 +47,96 @@ export function BookReaderPage() {
   const hotspots = hotspotsQ.data ?? null;
   const listened = useListened(bookId);
 
-  // Books with exercises (SB Beginner–Intermediate): all units, to know each page's exercises.
+  const pages = useMemo(() => pagesQ.data?.pages ?? [], [pagesQ.data]);
+  const units = useMemo(() => unitsQ.data ?? [], [unitsQ.data]);
+  const byPrinted = useMemo(() => indexByPrinted(pages), [pages]);
+  const firstIndex = pages[0]?.index ?? 1;
+  const lastIndex = pages[pages.length - 1]?.index ?? 0;
+  // Reading books print no page numbers: their pages are counted instead.
+  const numbered = useMemo(() => pages.some((p) => p.page !== null), [pages]);
+  const pageLabel = (p: BookPage) => (p.page !== null ? `p. ${p.page}` : !numbered ? `p. ${p.index}` : p.index === 1 ? "Cover" : "—");
+
+  // Unit pages from the API, starting at the unit opener pages where the tool found them
+  // (Student's Books: the API leaves the opener to the unit before). Without API ranges, books
+  // with exercises need every unit's exercises to find where units start.
+  const lastVideoPage = useCallback(
+    (unit: number) =>
+      Math.max(0, ...Object.entries(hotspots?.videos ?? {}).filter(([, list]) => list.some((s) => s[1] === unit)).map(([i]) => Number(i))),
+    [hotspots],
+  );
+  const rawApiRanges = useMemo(() => rangesFromApi(units, pages), [units, pages]);
+  const fromApi = rawApiRanges.size > 0;
+  const apiRanges = useMemo(
+    () => (fromApi ? withOpeners(rawApiRanges, unitOpeners(hotspots), lastIndex, lastVideoPage) : rawApiRanges),
+    [fromApi, rawApiRanges, hotspots, lastIndex, lastVideoPage],
+  );
   const withExercises = book?.answers_available ?? false;
+  const listsLoaded = pagesQ.isSuccess && unitsQ.isSuccess;
   const unitResults = useQueries({
-    queries: (unitsQ.data ?? []).map((u) => ({ ...unitQuery(bookId, u.number), enabled: withExercises })),
+    queries: units.map((u) => ({ ...unitQuery(bookId, u.number), enabled: withExercises && listsLoaded && !fromApi })),
   });
   const loaded = unitResults.map((r) => r.data).filter((d): d is UnitDetail => Boolean(d));
   const loadedKey = loaded.map((u) => u.number).join(",");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const index = useMemo(() => buildPageIndex(loaded), [bookId, loadedKey]);
 
-  const pages = pagesQ.data?.pages ?? [];
-
-  // Unit → first PDF page index: the unit opener pages where the tool found them (exact), else
-  // the first exercise page, else the first audio label.
-  const starts = useMemo(() => {
-    if (hotspotsQ.isPending) return new Map<number, number>();
-    const openers = unitOpeners(hotspots);
-    if (openers.size > 0) return openers;
-    const byPrinted = new Map(pages.map((p) => [p.page, p.index]));
-    const fromExercises = new Map<number, number>();
-    for (const [unit, printed] of index.firstPage) {
-      const i = byPrinted.get(printed);
-      if (i) fromExercises.set(unit, i);
+  // Without API ranges: units start at their opener pages where the tool found them, else at
+  // their first exercise page, else at their first audio label (the last unit reaches its
+  // video icons).
+  const fallbackRanges = useMemo<UnitRanges>(() => {
+    if (fromApi || hotspotsQ.isPending || pages.length === 0) return new Map();
+    let starts = unitOpeners(hotspots);
+    if (starts.size === 0) {
+      starts = new Map();
+      for (const [unit, printed] of buildPageIndex(loaded).firstPage) {
+        const i = byPrinted.get(printed);
+        if (i) starts.set(unit, i);
+      }
     }
-    if (fromExercises.size > 0) return fromExercises;
-    return hotspots ? unitStartsFromHotspots(hotspots) : new Map<number, number>();
-  }, [pages, index, hotspots, hotspotsQ.isPending]);
+    if (starts.size === 0 && hotspots) starts = unitStartsFromHotspots(hotspots);
+    return rangesFromStarts(starts, lastIndex, lastVideoPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromApi, hotspotsQ.isPending, hotspots, pages, byPrinted, loadedKey, lastIndex, lastVideoPage]);
+  const ranges = fromApi ? apiRanges : fallbackRanges;
+  // The openers file can move unit starts: wait for it too (a small static file).
+  const rangesReady = !unitsQ.isPending && !hotspotsQ.isPending;
 
   // Which unit: ?unit=, else the one holding the requested page.
   const wantIndex = Number(params.get("index")) || null;
   const wantPage = Number(params.get("page")) || null;
-  const requestedIndex = wantIndex ?? (wantPage ? pages.find((p) => p.page === wantPage)?.index : undefined) ?? null;
-  const unitStarts = [...starts.entries()].sort((a, b) => a[1] - b[1]);
-  const unitAt = (i: number) => {
-    let found: number | null = null;
-    for (const [u, s] of unitStarts) if (s <= i) found = u;
-    return found;
-  };
-  const unit = Number(params.get("unit")) || (requestedIndex ? unitAt(requestedIndex) : null);
+  const requestedIndex = wantIndex ?? (wantPage ? byPrinted.get(wantPage) : undefined) ?? null;
+  const unit = Number(params.get("unit")) || (requestedIndex ? unitAt(ranges, requestedIndex) : null);
 
-  // The unit's pages: from its start to the page before the next unit (the last unit gets a
-  // typical unit's length, and at least its video icons).
   const range = useMemo<[number, number] | null>(() => {
-    if (!unit || !starts.has(unit) || pages.length === 0) return null;
-    const from = starts.get(unit)!;
-    const later = unitStarts.filter(([, s]) => s > from).map(([, s]) => s);
-    if (later.length) return [from, later[0] - 1];
-    const lengths = unitStarts.slice(1).map(([, s], i) => s - unitStarts[i][1]);
-    const typical = lengths.length ? lengths.sort((a, b) => a - b)[Math.floor(lengths.length / 2)] : 10;
-    const videoPages = Object.entries(hotspots?.videos ?? {})
-      .filter(([, list]) => list.some((s) => s[1] === unit))
-      .map(([index]) => Number(index));
-    return [from, Math.min(pages[pages.length - 1].index, Math.max(from + typical - 1, ...videoPages))];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unit, starts, pages, hotspots]);
-  const shown = range ? pages.filter((p) => p.index >= range[0] && p.index <= range[1]) : pages;
+    if (pages.length === 0) return null;
+    if (unit) return ranges.get(unit) ?? null;
+    if (requestedIndex && ranges.size > 0) return outsideUnits(ranges, requestedIndex, firstIndex, lastIndex);
+    return null;
+  }, [unit, ranges, pages, requestedIndex, firstIndex, lastIndex]);
+  const shown = useMemo(() => (range ? pages.filter((p) => p.index >= range[0] && p.index <= range[1]) : pages), [range, pages]);
 
-  const unitInfo = unitsQ.data?.find((u) => u.number === unit);
+  const unitInfo = units.find((u) => u.number === unit);
   const unitDetail = useUnit(bookId, unit ?? 0).data;
+
+  // The exercises at hand (the open unit's, every unit's when loaded): their answer-key titles,
+  // and the pages their sections run over (for exercises the API did not place on a page).
+  const details = useMemo(() => {
+    const byNumber = new Map(loaded.map((u) => [u.number, u]));
+    if (unitDetail) byNumber.set(unitDetail.number, unitDetail);
+    return [...byNumber.values()];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedKey, unitDetail]);
+  const lastPrinted = useMemo(() => new Map(units.flatMap((u) => (u.pages ? [[u.number, u.pages[1]] as const] : []))), [units]);
+  const index = useMemo(() => buildPageIndex(details, lastPrinted), [details, lastPrinted]);
+  const exercises = useMemo(() => {
+    const out = new Map<number, KeyedExercise>();
+    for (const u of details)
+      for (const s of u.sections)
+        for (const e of s.exercises) out.set(e.id, { exercise: e, sheet: { id: e.id, title: `${s.title} · Exercise ${e.number}` } });
+    return out;
+  }, [details]);
+  // Exercises whose printed number the API found on some page of the book.
+  const placed = useMemo(() => new Set(pages.flatMap((p) => (p.exercises ?? []).map((e) => e.id))), [pages]);
+  const spots = useMemo(() => trackSpots(pages, hotspots), [pages, hotspots]);
+
   const [current, setCurrent] = useState(0);
   const [zoom, setZoom] = useState(() => {
     const z = Number(localStorage.getItem(ZOOM_KEY));
@@ -109,19 +145,57 @@ export function BookReaderPage() {
   const [trackId, setTrackId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [video, setVideo] = useState<VideoOpen | null>(null);
+  const [keyPages, setKeyPages] = useState(false);
   const [headHidden, setHeadHidden] = useState(false);
   const scrolledFor = useRef<string | null>(null);
 
-  // Open at the requested page (or the top of the unit) once the frames exist.
+  // The header tucks itself away after a few seconds without being touched, or when the page
+  // is scrolled down; scrolling up, touching it or the small tab brings it back (headway-4th).
+  const headRef = useRef<HTMLElement>(null);
+  const hovering = useRef(false);
+  const hideTimer = useRef(0);
+  const quietUntil = useRef(0); // scrolls we caused ourselves (opening a page, chip jumps)
+  const revealHead = useCallback(() => {
+    setHeadHidden(false);
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => {
+      if (!hovering.current && !headRef.current?.querySelector(":focus-visible")) setHeadHidden(true);
+    }, 6000);
+  }, []);
+  const showHead = useCallback(() => {
+    quietUntil.current = Date.now() + 1200;
+    revealHead();
+  }, [revealHead]);
+  useEffect(() => {
+    showHead();
+    return () => window.clearTimeout(hideTimer.current);
+  }, [showHead]);
+  useEffect(() => {
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const dy = window.scrollY - lastY;
+      if (Math.abs(dy) < 6) return;
+      lastY = window.scrollY;
+      if (hovering.current || Date.now() < quietUntil.current) return;
+      if (dy < 0) return revealHead();
+      window.clearTimeout(hideTimer.current);
+      setHeadHidden(true);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [revealHead]);
+
+  // Open at the requested page (or the top of the run of pages) once the frames exist.
   useLayoutEffect(() => {
-    const key = `${bookId}/${unit}/${shown.length}`;
-    if (shown.length === 0 || scrolledFor.current === key) return;
+    const key = `${bookId}/${unit}/${shown[0]?.index}/${shown.length}/${requestedIndex}`;
+    if (!rangesReady || shown.length === 0 || scrolledFor.current === key) return;
     scrolledFor.current = key;
+    quietUntil.current = Date.now() + 1200;
     const i = requestedIndex ? Math.max(0, shown.findIndex((p) => p.index === requestedIndex)) : 0;
     setCurrent(i);
     if (i > 0) document.getElementById(`pg-${shown[i].index}`)?.scrollIntoView({ block: "start" });
     else window.scrollTo({ top: 0 });
-  }, [bookId, unit, shown, requestedIndex]);
+  }, [bookId, unit, shown, requestedIndex, rangesReady]);
 
   // Which page is in the middle of the screen.
   useEffect(() => {
@@ -134,28 +208,7 @@ export function BookReaderPage() {
     );
     document.querySelectorAll("[data-i]").forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [shown]);
-
-  // The header steps aside while scrolling down and comes back on the way up.
-  useEffect(() => {
-    let last = window.scrollY;
-    let frame = 0;
-    const onScroll = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const y = window.scrollY;
-        if (Math.abs(y - last) < 8) return;
-        setHeadHidden(y > last && y > 140);
-        last = y;
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
+  }, [shown, rangesReady]);
 
   const currentPage = shown[current];
 
@@ -167,7 +220,9 @@ export function BookReaderPage() {
 
   function scrollToIndex(i: number) {
     const p = shown[i];
-    if (p) document.getElementById(`pg-${p.index}`)?.scrollIntoView({ block: "start" });
+    if (!p) return;
+    quietUntil.current = Date.now() + 1200;
+    document.getElementById(`pg-${p.index}`)?.scrollIntoView({ block: "start" });
   }
 
   // Left / right arrows: previous / next page (up and down scroll as usual).
@@ -189,6 +244,7 @@ export function BookReaderPage() {
   // A track chip plays the track and brings its label into view.
   function playChip(id: string) {
     setTrackId(id);
+    quietUntil.current = Date.now() + 1200;
     document.querySelector(`[data-track="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
   }
 
@@ -203,21 +259,41 @@ export function BookReaderPage() {
   }, [hotspots, unit]);
   const cardVideos = videos.filter((v) => !kindsOnPages.has(v.kind));
   const openVideoSpot = useCallback((u: number, kind: VideoSummary["kind"]) => setVideo({ unit: u, kind }), []);
-  const answers = unitDetail ? unitDetail.sections.flatMap((s) => s.exercises).filter((e) => e.has_answers).length : 0;
-  const prevUnit = unit && starts.has(unit - 1) ? unit - 1 : null;
-  const nextUnit = unit && starts.has(unit + 1) ? unit + 1 : null;
+  const answers = unitDetail ? unitDetail.sections.flatMap((s) => s.exercises).filter(hasKey).length : 0;
+  const around = shown.length ? unitsAround(ranges, shown[0].index, shown[shown.length - 1].index) : { prev: null, next: null };
+  const keyRange = unit !== null ? unitInfo?.answer_pages : null;
+  const noUnits = book?.units_count === 0;
   const notFound = pagesQ.error instanceof ApiError && pagesQ.error.status === 404;
   const width = WIDTHS[zoom];
 
   return (
     <div className="reader">
-      {/* Two rows on every screen: the buttons, then the unit's videos and tracks in one line. */}
-      <header className={headHidden ? "reader-head is-hidden" : "reader-head"} onPointerEnter={() => setHeadHidden(false)}>
+      {/* A floating card like headway-4th: the buttons, then the unit's videos and tracks in one
+          line. It tucks itself away after a few seconds untouched (revealHead). */}
+      <header
+        ref={headRef}
+        className={headHidden ? "reader-head is-hidden" : "reader-head"}
+        inert={headHidden}
+        onPointerEnter={() => {
+          hovering.current = true;
+          showHead();
+        }}
+        onPointerLeave={() => {
+          hovering.current = false;
+          showHead();
+        }}
+        onPointerDown={showHead}
+        onFocus={showHead}
+      >
+        {/* As wide as the pages (at least room for its buttons), like headway-4th */}
+        <div className="reader-card" style={{ maxWidth: Math.max(width + 2 * SIDE, 680) }}>
         <div className="reader-head-row">
-          <Link className="btn btn-icon" to={`/books/${bookId}`} aria-label="Back to the book">
-            <Icon name="arrowLeft" size={20} />
+          <Link className="head-btn" to={noUnits ? "/" : `/books/${bookId}`} aria-label={noUnits ? "All books" : "Back to the book"}>
+            <Icon name="arrowLeft" size={18} />
           </Link>
-          <span className="unit-badge">{unit ?? <Icon name="book" size={18} />}</span>
+          <span className="unit-badge" style={{ background: unitGradient(unit) }}>
+            {unit ?? <Icon name="book" size={16} />}
+          </span>
           <div className="reader-head-text">
             <strong>
               {unit ? (
@@ -254,32 +330,38 @@ export function BookReaderPage() {
             </span>
           </div>
           <div className="reader-actions">
-            {/* The way to the unit page (the book page's cards open the reader): icon-only on
-                narrow screens. */}
-            {unit !== null && (
-              <Link
-                className="btn reader-unit-list"
-                to={`/books/${bookId}/units/${unit}`}
-                aria-label="Unit list"
-                title="The unit's exercises and audio as a list"
+            {/* Workbooks: the unit's answers are the Answer key pages at the back of the book. */}
+            {keyRange && (
+              <button
+                type="button"
+                className="head-pill icon-narrow"
+                onClick={() => setKeyPages(true)}
+                aria-label="Answers"
+                title="This unit's answers: the Answer key pages"
               >
+                <Icon name="check" size={16} />
+                <span>Answers</span>
+              </button>
+            )}
+            {/* The way to the unit page (the book page's cards open the reader). */}
+            {unit !== null && (
+              <Link className="head-btn" to={`/books/${bookId}/units/${unit}`} aria-label="Unit list" title="The unit's exercises and audio as a list">
                 <Icon name="layers" size={18} />
-                <span>Unit list</span>
               </Link>
             )}
             {/* Under 900 px the page fills the screen at every size: no zoom there. */}
             <div className="zoom reader-hide-narrow" role="group" aria-label="Page size">
-              <button type="button" className="btn btn-icon" onClick={() => changeZoom(-1)} disabled={zoom === 0} aria-label="Smaller pages">
-                <Icon name="minus" size={20} />
+              <button type="button" className="head-btn" onClick={() => changeZoom(-1)} disabled={zoom === 0} aria-label="Smaller pages" title="Smaller pages">
+                <Icon name="minus" size={18} />
               </button>
-              <button type="button" className="btn btn-icon" onClick={() => changeZoom(1)} disabled={zoom === WIDTHS.length - 1} aria-label="Bigger pages">
-                <Icon name="plus" size={20} />
+              <button type="button" className="head-btn" onClick={() => changeZoom(1)} disabled={zoom === WIDTHS.length - 1} aria-label="Bigger pages" title="Bigger pages">
+                <Icon name="plus" size={18} />
               </button>
             </div>
             <FullscreenToggle />
             <button
               type="button"
-              className="btn btn-icon"
+              className="head-btn"
               aria-label="Log out"
               title="Log out"
               onClick={async () => {
@@ -287,7 +369,7 @@ export function BookReaderPage() {
                 queryClient.clear();
               }}
             >
-              <Icon name="logout" size={20} />
+              <Icon name="logout" size={18} />
             </button>
           </div>
         </div>
@@ -301,35 +383,41 @@ export function BookReaderPage() {
                 onClick={() => setVideo({ unit: v.unit, id: v.id })}
                 title={v.title ? `Video: ${v.title}` : "Video"}
               >
-                <Icon name="film" size={15} />
+                <Icon name="film" size={14} />
                 {v.kind === "opener" ? "Opener" : v.title || "Video"}
               </button>
             ))}
             {videos.length > 0 && tracks.length > 0 && <span className="chips-divider" aria-hidden="true" />}
-            {tracks.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={t.id === trackId ? "chip-play is-active" : "chip-play"}
-                onClick={() => playChip(t.id)}
-                title={t.title || undefined}
-              >
-                {listened.has(t.id) && t.id !== trackId ? <Icon name="check" size={13} /> : <Icon name="play" size={13} />}
-                {t.id}
-              </button>
-            ))}
+            {tracks.map((t) => {
+              const active = t.id === trackId;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={active ? "chip-play is-active" : "chip-play"}
+                  onClick={() => playChip(t.id)}
+                  title={t.title || undefined}
+                  aria-label={`Play track ${t.id}`}
+                >
+                  {active ? <Icon name="bars" size={12} /> : listened.has(t.id) && <span className="chip-heard"><Icon name="check" size={13} /></span>}
+                  {t.id}
+                </button>
+              );
+            })}
           </ChipRow>
         )}
+        </div>
       </header>
+      {/* While the header is away: a small tab to bring it back */}
       {headHidden && currentPage && (
-        <button type="button" className="reader-tab" onClick={() => setHeadHidden(false)}>
+        <button type="button" className="reader-tab" onClick={showHead} aria-label="Show the header">
           {unit ? `Unit ${unit} · ` : ""}
           {pageLabel(currentPage)}
-          <Icon name="arrowRight" size={14} />
+          <Icon name="chevronDown" size={14} />
         </button>
       )}
 
-      {pagesQ.isPending ? (
+      {pagesQ.isPending || (pagesQ.isSuccess && !rangesReady) ? (
         <p className="muted reader-msg">Loading the book…</p>
       ) : notFound || (pagesQ.data && pages.length === 0) ? (
         <p className="error-box reader-msg">Pages are not added for this book yet.</p>
@@ -341,18 +429,21 @@ export function BookReaderPage() {
           </button>
         </div>
       ) : (
-        <main className="reader-column" style={{ maxWidth: width + 2 * RAIL }}>
+        <main className="reader-column" style={{ maxWidth: width + 2 * SIDE }}>
           {cardVideos.length > 0 && <UnitVideos videos={cardVideos} onPlay={(v) => setVideo({ unit: v.unit, id: v.id })} />}
           {shown.map((p, i) => (
             <PageView
               key={p.index}
               page={p}
+              label={pageLabel(p)}
               i={i}
               near={Math.abs(i - current) <= NEAR}
-              spots={hotspots?.pages[String(p.index)] ?? null}
+              spots={spots.get(p.index) ?? null}
               videoSpots={hotspots?.videos?.[String(p.index)] ?? null}
               onVideo={openVideoSpot}
               sections={p.page !== null ? (index.byPage.get(p.page)?.sections ?? null) : null}
+              exercises={exercises}
+              placed={placed}
               bookId={bookId}
               activeTrack={trackId}
               listened={listened}
@@ -360,19 +451,30 @@ export function BookReaderPage() {
               onAnswer={setSheet}
             />
           ))}
-          {(prevUnit || nextUnit) && (
+          {(around.prev || around.next) && (
             <nav className="unit-nav-cards">
-              {prevUnit ? <UnitNavCard bookId={bookId} unit={prevUnit} dir="prev" /> : <span />}
-              {nextUnit ? <UnitNavCard bookId={bookId} unit={nextUnit} dir="next" /> : <span />}
+              {around.prev ? <UnitNavCard bookId={bookId} unit={around.prev} dir="prev" /> : <span />}
+              {around.next ? <UnitNavCard bookId={bookId} unit={around.next} dir="next" /> : <span />}
             </nav>
           )}
         </main>
       )}
 
       {trackId && (
-        <PlayerBar key={trackId} bookId={bookId} trackId={trackId} unit={unitOfTrack(trackId)} onClose={() => setTrackId(null)} />
+        <PlayerBar
+          key={trackId}
+          bookId={bookId}
+          trackId={trackId}
+          unit={unitOfTrack(trackId)}
+          subtitle={book ? `${levelName(book.level)} · Unit ${unitOfTrack(trackId)}` : undefined}
+          width={Math.max(width + 2 * SIDE, 680)}
+          onClose={() => setTrackId(null)}
+        />
       )}
       {sheet && <AnswerSheet key={sheet.id} exerciseId={sheet.id} title={sheet.title} onClose={() => setSheet(null)} />}
+      {keyPages && unit !== null && keyRange && (
+        <AnswerKeySheet bookId={bookId} unit={unit} pages={keyRange} onClose={() => setKeyPages(false)} />
+      )}
       {video && <ReaderVideoSheet bookId={bookId} open={video} onClose={() => setVideo(null)} />}
     </div>
   );
@@ -430,10 +532,13 @@ function UnitNavCard({ bookId, unit, dir }: { bookId: string; unit: number; dir:
 
 type PageViewProps = {
   page: BookPage;
+  label: string;
   i: number;
   near: boolean;
   spots: Hotspot[] | null;
   sections: Section[] | null;
+  exercises: Map<number, KeyedExercise>;
+  placed: ReadonlySet<number>;
   bookId: string;
   activeTrack: string | null;
   listened: ReadonlySet<string>;
@@ -443,83 +548,37 @@ type PageViewProps = {
   onVideo: (unit: number, kind: VideoSummary["kind"]) => void;
 };
 
-/** Buttons in the page margin, on the row of the label or icon they belong to. */
-type RailRow = { side: "left" | "right"; y: number; items: ReactNode[] };
+/** A ✓ on the page: an exercise's answers, at the centre of its printed number (x, y in %). */
+type Dot = { x: number; y: number; sheet: Sheet };
 
 /**
- * One page: the image (only near the screen) with nothing drawn over the print: the track labels
- * and video icons are tappable as printed, and their buttons (▶ track, ✓ answers, video) sit in
- * the margin beside the same row, so they never cover the text. Exercises with answers but no
- * label, and videos the book does not print, get a chip above the page.
+ * One page, like headway-4th: the printed track labels are outlined buttons (red; green once
+ * heard; filled while playing), the printed video icons dark ones, and a small see-through ✓
+ * sits just left of each exercise number with answers. Exercises with no place on the page and
+ * videos the book does not print get a chip above the page.
  */
-const PageView = memo(function PageView({ page, i, near, spots, sections, bookId, activeTrack, listened, onTrack, onAnswer, videoSpots, onVideo }: PageViewProps) {
-  // Exercises with answers: beside their track label, else above the page.
-  const answersOf = new Map<string, Sheet[]>();
+const PageView = memo(function PageView({ page, label, i, near, spots, sections, exercises, placed, bookId, activeTrack, listened, onTrack, onAnswer, videoSpots, onVideo }: PageViewProps) {
+  // ✓ (answers or a Teacher's Book note) at the printed exercise number where the API found it;
+  // for exercises it placed nowhere, just left of their track label, else above the section's page.
+  const dots: Dot[] = [];
+  for (const pos of page.exercises ?? []) {
+    const known = exercises.get(pos.id);
+    if (known && hasKey(known.exercise)) dots.push({ x: pos.x, y: pos.y, sheet: known.sheet });
+  }
   const loose: Sheet[] = [];
   for (const s of sections ?? []) {
     for (const e of s.exercises) {
-      if (!e.has_answers) continue;
+      if (!hasKey(e) || placed.has(e.id)) continue;
       const sheet = { id: e.id, title: `${s.title} · Exercise ${e.number}` };
-      const track = spots?.find(([t]) => e.track_ids.includes(t))?.[0];
-      if (track) answersOf.set(track, [...(answersOf.get(track) ?? []), sheet]);
+      const mark = spots?.find(([t]) => e.track_ids.includes(t));
+      if (mark) dots.push({ x: mark[1], y: mark[2] + mark[4] / 2, sheet });
       else if (e.page === page.page) loose.push(sheet);
     }
   }
   // A spot without a size is a video the book does not print (Advanced's unit openers): its
-  // button goes above the page, like the ✓ of an exercise without a label.
+  // button goes above the page, like the ✓ of an exercise without a place.
   const printed = videoSpots?.filter((s) => s[4] > 0) ?? [];
   const unprinted = videoSpots?.filter((s) => s[4] === 0) ?? [];
-
-  // The margin rails: beside the half of the page the label is on, one row per line of print.
-  const rows: RailRow[] = [];
-  const place = (x: number, y: number, item: ReactNode) => {
-    const side = x < 50 ? "left" : "right";
-    const row = rows.find((r) => r.side === side && Math.abs(r.y - y) < 1.2);
-    if (row) row.items.push(item);
-    else rows.push({ side, y, items: [item] });
-  };
-  const shown = new Set<number>(); // a label printed twice gets the ✓ once
-  spots?.forEach(([t, x, y, w, h], k) => {
-    const answers = (answersOf.get(t) ?? []).filter((a) => !shown.has(a.id));
-    answers.forEach((a) => shown.add(a.id));
-    const playing = t === activeTrack;
-    place(
-      x + w / 2,
-      y + h / 2,
-      <span key={`${t}@${k}`} className="rail-group">
-        <button
-          type="button"
-          className={playing ? "rail-btn rail-track is-active" : "rail-btn rail-track"}
-          onClick={() => onTrack(t)}
-          aria-label={`Play track ${t}`}
-        >
-          <Icon name={listened.has(t) && !playing ? "check" : "play"} size={14} />
-          {t}
-        </button>
-        {answers.map((a) => (
-          <button key={a.id} type="button" className="rail-btn rail-check" onClick={() => onAnswer(a)} aria-label={`Answers: ${a.title}`} title={a.title}>
-            <Icon name="check" size={16} />
-          </button>
-        ))}
-      </span>,
-    );
-  });
-  printed.forEach(([kind, unit, x, y, w, h]) =>
-    place(
-      x + w / 2,
-      y + h / 2,
-      <button
-        key={`${kind}-${unit}`}
-        type="button"
-        className="rail-btn rail-video"
-        onClick={() => onVideo(unit, kind)}
-        aria-label={kind === "opener" ? `Play the Unit ${unit} opener video` : `Play the Unit ${unit} video`}
-      >
-        <Icon name="film" size={14} />
-        {kind === "opener" ? "Intro" : "Video"}
-      </button>,
-    ),
-  );
 
   return (
     <section id={`pg-${page.index}`} data-i={i} className="book-page">
@@ -527,106 +586,67 @@ const PageView = memo(function PageView({ page, i, near, spots, sections, bookId
         <div className="page-tools">
           {unprinted.map(([kind, unit]) => (
             <button key={`${kind}-${unit}`} type="button" className="chip-video" onClick={() => onVideo(unit, kind)}>
-              <Icon name="play" size={15} />
+              <Icon name="play" size={14} />
               {kind === "opener" ? "Watch the video introduction" : "Watch the video"}
             </button>
           ))}
           {loose.map((a) => (
             <button key={a.id} type="button" className="chip-check" onClick={() => onAnswer(a)} aria-label={`Answers: ${a.title}`}>
-              <Icon name="check" size={15} />
+              <Icon name="check" size={14} />
               <span className="chip-check-text">{a.title}</span>
             </button>
           ))}
         </div>
       )}
-      <div className="page-stage">
-        <div className="page-frame" style={{ aspectRatio: `${page.width} / ${page.height}` }}>
-          {near && <PageImage page={page} bookId={bookId} />}
-          {/* The print itself is tappable: invisible areas over the labels and video icons
-              (their buttons for keyboards and screen readers are in the rails). */}
-          {near &&
-            spots?.map(([t, x, y, w, h], k) => (
+      <div className="page-frame" style={{ aspectRatio: `${page.width} / ${page.height}` }}>
+        {near && <PageImage page={page} bookId={bookId} />}
+        {near &&
+          spots?.map(([t, x, y, w, h], k) => {
+            const state = t === activeTrack ? " is-active" : listened.has(t) ? " is-heard" : "";
+            return (
               <button
                 key={`${t}@${k}`}
                 type="button"
                 data-track={t}
-                className={t === activeTrack ? "hotspot is-active" : "hotspot"}
+                className={`hotspot${state}`}
                 style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
                 onClick={() => onTrack(t)}
-                tabIndex={-1}
-                aria-hidden="true"
+                aria-label={`Play track ${t}`}
+                title={`Track ${t}`}
               />
-            ))}
-          {near &&
-            printed.map(([kind, unit, x, y, w, h]) => (
-              <button
-                key={`${kind}-${unit}`}
-                type="button"
-                className="video-spot"
-                style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
-                onClick={() => onVideo(unit, kind)}
-                tabIndex={-1}
-                aria-hidden="true"
-              />
-            ))}
-          <span className="page-badge">{pageLabel(page)}</span>
-        </div>
+            );
+          })}
         {near &&
-          rows.map((r) => (
-            <div key={`${r.side}${r.y}`} className={`rail rail-${r.side}`} style={{ top: `${r.y}%` }}>
-              {r.items}
-            </div>
+          printed.map(([kind, unit, x, y, w, h]) => (
+            <button
+              key={`${kind}-${unit}`}
+              type="button"
+              className="video-spot"
+              style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
+              onClick={() => onVideo(unit, kind)}
+              aria-label={kind === "opener" ? `Play the Unit ${unit} opener video` : `Play the Unit ${unit} video`}
+              title={kind === "opener" ? "Video introduction" : "Video"}
+            />
           ))}
+        {near &&
+          dots.map(({ x, y, sheet }) => (
+            <button
+              key={`key-${sheet.id}`}
+              type="button"
+              className="answer-dot"
+              style={{ left: `max(2px, calc(${x}% - 12px))`, top: `${y}%` }}
+              onClick={() => onAnswer(sheet)}
+              aria-label={`Answers: ${sheet.title}`}
+              title={sheet.title}
+            >
+              <Icon name="check" size={11} />
+            </button>
+          ))}
+        <span className="page-badge">{label.replace("p. ", "")}</span>
       </div>
     </section>
   );
 });
-
-function PageImage({ page, bookId }: { page: BookPage; bookId: string }) {
-  const retried = useRef(false);
-  const [failed, setFailed] = useState(false);
-  const renew = () => void queryClient.invalidateQueries({ queryKey: pagesQuery(bookId).queryKey });
-  return (
-    <>
-      <img
-        key={page.image_url}
-        src={page.image_url}
-        width={page.width}
-        height={page.height}
-        alt={page.page !== null ? `Page ${page.page}` : "Book page"}
-        decoding="async"
-        draggable={false}
-        onLoad={() => {
-          retried.current = false;
-        }}
-        onError={() => {
-          // An expired signed link answers 403: get the page list again (new links) once.
-          if (!retried.current) {
-            retried.current = true;
-            renew();
-          } else {
-            setFailed(true);
-          }
-        }}
-      />
-      {failed && (
-        <div className="page-error error-box" role="alert">
-          <p>Could not load this page.</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setFailed(false);
-              renew();
-            }}
-          >
-            Try again
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
 
 function FullscreenToggle() {
   const [on, setOn] = useState(() => document.fullscreenElement !== null);
@@ -639,12 +659,12 @@ function FullscreenToggle() {
   return (
     <button
       type="button"
-      className="btn btn-icon"
+      className="head-btn"
       aria-label={on ? "Exit full screen" : "Full screen"}
       title={on ? "Exit full screen" : "Full screen"}
       onClick={() => (on ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}
     >
-      <Icon name={on ? "minimize" : "maximize"} size={20} />
+      <Icon name={on ? "minimize" : "maximize"} size={18} />
     </button>
   );
 }
