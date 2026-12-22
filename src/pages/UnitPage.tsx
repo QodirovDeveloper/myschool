@@ -75,7 +75,6 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
           tracks={unit.tracks}
           videos={unit.videos}
           answersAvailable={book?.answers_available ?? true}
-          scope="unit"
           readerUnit={book?.pages_available ? number : undefined}
           allAnswersPath={
             (book?.answers_available ?? true) && unit.sections.some((s) => s.exercises.some((e) => e.has_answers))

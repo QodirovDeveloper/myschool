@@ -77,14 +77,14 @@ export function PlayerBar({ bookId, trackId, unit, onClose }: Props) {
           </div>
           <div className="player-controls">
             <button type="button" className="player-btn" onClick={() => skip(-5)} aria-label="Back 5 seconds" disabled={!data}>
-              <Icon name="restart" size={22} />
+              <Icon name="restart" size={21} />
               <span className="player-btn-5">5</span>
             </button>
             <button type="button" className="player-play" onClick={toggle} aria-label={playing ? "Pause" : "Play"} disabled={!data}>
-              <Icon name={playing ? "pause" : "play"} size={24} />
+              <Icon name={playing ? "pause" : "play"} size={22} />
             </button>
             <button type="button" className="player-btn player-btn-fwd" onClick={() => skip(5)} aria-label="Forward 5 seconds" disabled={!data}>
-              <Icon name="restart" size={22} />
+              <Icon name="restart" size={21} />
               <span className="player-btn-5">5</span>
             </button>
           </div>
@@ -120,10 +120,11 @@ export function PlayerBar({ bookId, trackId, unit, onClose }: Props) {
                 <Icon name="text" size={20} />
               </button>
             )}
-            <button type="button" className="player-btn" onClick={onClose} aria-label="Close player" title="Close">
-              <Icon name="close" size={20} />
-            </button>
           </div>
+          {/* Its own item: on phones it stays on the first line, by the title. */}
+          <button type="button" className="player-btn player-close" onClick={onClose} aria-label="Close player" title="Close">
+            <Icon name="close" size={20} />
+          </button>
         </div>
         <div className="player-seek">
           <span>{duration(time)}</span>

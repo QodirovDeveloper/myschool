@@ -12,14 +12,13 @@ type Props = {
   tracks: TrackSummary[];
   videos: VideoSummary[];
   answersAvailable: boolean;
-  scope: "unit" | "lesson"; // only for the empty-state texts
   allAnswersPath?: string;
   /** Set when the book has page images: exercise pages open the reader on this unit. */
   readerUnit?: number;
 };
 
-/** Exercises, videos, track list and the one audio player: shared by unit and lesson pages. */
-export function Materials({ bookId, sections, tracks, videos, answersAvailable, scope, allAnswersPath, readerUnit }: Props) {
+/** The unit page's exercises, videos, track list and its one audio player. */
+export function Materials({ bookId, sections, tracks, videos, answersAvailable, allAnswersPath, readerUnit }: Props) {
   const [trackId, setTrackId] = useState<string | null>(null);
 
   return (
@@ -39,7 +38,7 @@ export function Materials({ bookId, sections, tracks, videos, answersAvailable, 
           <Exercises
             sections={sections}
             onPlayTrack={setTrackId}
-            emptyText={`No exercises for this ${scope} yet.`}
+            emptyText="No exercises for this unit yet."
             pageHref={readerUnit ? (page) => `/books/${bookId}/read?unit=${readerUnit}&page=${page}` : undefined}
           />
         </div>
@@ -55,7 +54,7 @@ export function Materials({ bookId, sections, tracks, videos, answersAvailable, 
             {tracks.length > 0 ? (
               <TrackList tracks={tracks} currentId={trackId} onPlay={setTrackId} />
             ) : (
-              <p className="muted">No audio for this {scope}.</p>
+              <p className="muted">No audio for this unit.</p>
             )}
           </section>
         </aside>

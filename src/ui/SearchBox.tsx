@@ -112,7 +112,7 @@ export function SearchBox() {
   return (
     <div className="search">
       <label className="search-field">
-        <Icon name="search" />
+        <Icon name="search" size={20} />
         <span className="sr-only">Search books and units</span>
         <input
           ref={inputRef}

@@ -1,12 +1,12 @@
 // Design preview without a login: answers the app's API calls in this browser tab with made-up
-// data (books, units, pages drawn as SVG, tracks, a short canvas video, lessons, teachers), so
+// data (books, units, pages drawn as SVG, tracks, a short canvas video, teachers), so
 // every page can be looked at and clicked through while nobody is signed in. Dev only; nothing
 // reaches the real API and nothing is saved. Never type a real password for a preview.
 //
 //   npm run dev, open http://localhost:5173, then in the browser console:
 //   (await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")
 //
-// Move around with window.__go("/lessons/elementary") (no reload). A reload ends the preview:
+// Move around with window.__go("/books/elementary-sb") (no reload). A reload ends the preview:
 // the fake session is removed first, so the app goes back to the login page.
 
 const LEVELS = ["beginner", "elementary", "pre-intermediate", "intermediate", "upper-intermediate", "advanced"];
@@ -71,13 +71,6 @@ const answer = (e) => ({
   note: null,
 });
 
-const lessons = () =>
-  Array.from({ length: 24 }, (_, i) => {
-    const u = Math.floor(i / 2) + 1;
-    const from = unitStart(u) + (i % 2) * 4;
-    return { number: i + 1, unit: u, title: TITLES[(u - 1) % TITLES.length], sb_pages: `${from}-${from + 4}` };
-  });
-
 let videoUrl = "/__preview/video.mp4"; // replaced by a real little video once start() made one
 
 const routes = [
@@ -92,12 +85,6 @@ const routes = [
   [/^\/books\/([^/]+)\/tracks\/([^/]+)$/, ([, id, t]) => ({ id: decodeURIComponent(t), title: "Where's Maria?", duration_sec: 66, book_id: id, unit: 1, exercise_ids: [], transcript: "A = Andrew  M = Maria\nA Hello. My name's Andrew. What's your name?\nM Maria.\nA Where are you from, Maria?\nM I'm from Brazil.", stream_url: "/__preview/audio.mp3" })],
   [/^\/videos\/(\d+)$/, ([, v]) => ({ id: +v, unit: Math.floor(+v / 10), kind: +v % 10 === 1 ? "opener" : "main", title: "Preview", duration_sec: 528, stream_url: videoUrl })],
   [/^\/exercises\/(\d+)$/, ([, e]) => answer(exercises.get(+e) ?? { id: +e, number: 1, page: 12, track_ids: [], has_answers: true, book_id: "elementary-sb", unit: 1, section: "Personal information" })],
-  [/^\/courses\/([^/]+)\/lessons$/, () => lessons()],
-  [/^\/courses\/([^/]+)\/lessons\/(\d+)$/, ([, level, n]) => {
-    const l = lessons()[+n - 1];
-    const d = unit(`${level}-sb`, l.unit);
-    return { level, ...l, tb_pages: "17-25", wb_homework_pages: "6-8", extra: ["Focus: reading and listening", "Presentation topic: London (TB p167-168)"], exercise_ids: d.sections.slice(0, 3).flatMap((s) => s.exercises.map((e) => e.id)), track_ids: d.tracks.slice(0, 4).map((t) => t.id), video_ids: d.videos.map((v) => v.id) };
-  }],
   [/^\/admin\/teachers$/, () => [
     { id: 1, username: "demo", full_name: "Demo Teacher", role: "admin", is_active: true, created_at: "2026-12-01T09:00:00Z" },
     { id: 2, username: "aziza", full_name: "Aziza Karimova", role: "teacher", is_active: true, created_at: "2026-12-05T09:00:00Z" },

@@ -211,12 +211,13 @@ export function BookReaderPage() {
 
   return (
     <div className="reader">
+      {/* Two rows on every screen: the buttons, then the unit's videos and tracks in one line. */}
       <header className={headHidden ? "reader-head is-hidden" : "reader-head"} onPointerEnter={() => setHeadHidden(false)}>
         <div className="reader-head-row">
           <Link className="btn btn-icon" to={`/books/${bookId}`} aria-label="Back to the book">
-            <Icon name="arrowLeft" />
+            <Icon name="arrowLeft" size={20} />
           </Link>
-          <span className="unit-badge">{unit ?? <Icon name="book" size={20} />}</span>
+          <span className="unit-badge">{unit ?? <Icon name="book" size={18} />}</span>
           <div className="reader-head-text">
             <strong>
               {unit ? (
@@ -233,7 +234,6 @@ export function BookReaderPage() {
               )}
             </strong>
             <span className="reader-meta">
-              <span>{book ? `${levelName(book.level)} · ${PART_NAME[book.part]}` : ""}</span>
               {currentPage && (
                 <span>
                   {pageLabel(currentPage)}
@@ -242,46 +242,57 @@ export function BookReaderPage() {
               )}
               {tracks.length > 0 && (
                 <span>
-                  <Icon name="headphones" size={14} /> {tracks.length}
+                  <Icon name="headphones" size={13} /> {tracks.length}
                 </span>
               )}
               {answers > 0 && (
                 <span>
-                  <Icon name="check" size={14} /> {answers}
+                  <Icon name="check" size={13} /> {answers}
                 </span>
               )}
+              {book && <span className="reader-meta-book">{`${levelName(book.level)} · ${PART_NAME[book.part]}`}</span>}
             </span>
           </div>
-          {unit !== null && (
-            <Link className="btn reader-hide-narrow" to={`/books/${bookId}/units/${unit}`}>
-              <Icon name="layers" size={20} />
-              Unit list
-            </Link>
-          )}
-          <div className="zoom" role="group" aria-label="Page size">
-            <button type="button" className="btn btn-icon" onClick={() => changeZoom(-1)} disabled={zoom === 0} aria-label="Smaller pages">
-              <Icon name="minus" />
-            </button>
-            <button type="button" className="btn btn-icon" onClick={() => changeZoom(1)} disabled={zoom === WIDTHS.length - 1} aria-label="Bigger pages">
-              <Icon name="plus" />
+          <div className="reader-actions">
+            {/* The way to the unit page (the book page's cards open the reader): icon-only on
+                narrow screens. */}
+            {unit !== null && (
+              <Link
+                className="btn reader-unit-list"
+                to={`/books/${bookId}/units/${unit}`}
+                aria-label="Unit list"
+                title="The unit's exercises and audio as a list"
+              >
+                <Icon name="layers" size={18} />
+                <span>Unit list</span>
+              </Link>
+            )}
+            {/* Under 900 px the page fills the screen at every size: no zoom there. */}
+            <div className="zoom reader-hide-narrow" role="group" aria-label="Page size">
+              <button type="button" className="btn btn-icon" onClick={() => changeZoom(-1)} disabled={zoom === 0} aria-label="Smaller pages">
+                <Icon name="minus" size={20} />
+              </button>
+              <button type="button" className="btn btn-icon" onClick={() => changeZoom(1)} disabled={zoom === WIDTHS.length - 1} aria-label="Bigger pages">
+                <Icon name="plus" size={20} />
+              </button>
+            </div>
+            <FullscreenToggle />
+            <button
+              type="button"
+              className="btn btn-icon"
+              aria-label="Log out"
+              title="Log out"
+              onClick={async () => {
+                await logout();
+                queryClient.clear();
+              }}
+            >
+              <Icon name="logout" size={20} />
             </button>
           </div>
-          <FullscreenToggle />
-          <button
-            type="button"
-            className="btn btn-icon"
-            aria-label="Log out"
-            title="Log out"
-            onClick={async () => {
-              await logout();
-              queryClient.clear();
-            }}
-          >
-            <Icon name="logout" />
-          </button>
         </div>
         {(videos.length > 0 || tracks.length > 0) && (
-          <div className="reader-chips" aria-label={`Unit ${unit} video and audio`}>
+          <ChipRow label={`Unit ${unit} video and audio`}>
             {videos.map((v) => (
               <button
                 key={`video-${v.id}`}
@@ -290,7 +301,7 @@ export function BookReaderPage() {
                 onClick={() => setVideo({ unit: v.unit, id: v.id })}
                 title={v.title ? `Video: ${v.title}` : "Video"}
               >
-                <Icon name="film" size={16} />
+                <Icon name="film" size={15} />
                 {v.kind === "opener" ? "Opener" : v.title || "Video"}
               </button>
             ))}
@@ -303,11 +314,11 @@ export function BookReaderPage() {
                 onClick={() => playChip(t.id)}
                 title={t.title || undefined}
               >
-                {listened.has(t.id) && t.id !== trackId ? <Icon name="check" size={14} /> : <Icon name="play" size={14} />}
+                {listened.has(t.id) && t.id !== trackId ? <Icon name="check" size={13} /> : <Icon name="play" size={13} />}
                 {t.id}
               </button>
             ))}
-          </div>
+          </ChipRow>
         )}
       </header>
       {headHidden && currentPage && (
@@ -385,7 +396,7 @@ function UnitVideos({ videos, onPlay }: { videos: VideoSummary[]; onPlay: (v: Vi
       {videos.map((v) => (
         <button key={v.id} type="button" className="video-card" onClick={() => onPlay(v)}>
           <span className="video-card-play" aria-hidden="true">
-            <Icon name="play" size={22} />
+            <Icon name="play" size={20} />
           </span>
           <span className="video-card-text">
             <span className="video-card-kind">
@@ -487,7 +498,7 @@ const PageView = memo(function PageView({ page, i, near, spots, sections, bookId
         </button>
         {answers.map((a) => (
           <button key={a.id} type="button" className="rail-btn rail-check" onClick={() => onAnswer(a)} aria-label={`Answers: ${a.title}`} title={a.title}>
-            <Icon name="check" size={18} />
+            <Icon name="check" size={16} />
           </button>
         ))}
       </span>,
@@ -516,13 +527,13 @@ const PageView = memo(function PageView({ page, i, near, spots, sections, bookId
         <div className="page-tools">
           {unprinted.map(([kind, unit]) => (
             <button key={`${kind}-${unit}`} type="button" className="chip-video" onClick={() => onVideo(unit, kind)}>
-              <Icon name="play" size={16} />
+              <Icon name="play" size={15} />
               {kind === "opener" ? "Watch the video introduction" : "Watch the video"}
             </button>
           ))}
           {loose.map((a) => (
             <button key={a.id} type="button" className="chip-check" onClick={() => onAnswer(a)} aria-label={`Answers: ${a.title}`}>
-              <Icon name="check" size={16} />
+              <Icon name="check" size={15} />
               <span className="chip-check-text">{a.title}</span>
             </button>
           ))}
@@ -633,7 +644,37 @@ function FullscreenToggle() {
       title={on ? "Exit full screen" : "Full screen"}
       onClick={() => (on ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}
     >
-      <Icon name={on ? "minimize" : "maximize"} />
+      <Icon name={on ? "minimize" : "maximize"} size={20} />
     </button>
+  );
+}
+
+/**
+ * The header's video and track chips on one line, without a scrollbar: swipe it, or turn the
+ * mouse wheel over it, to see the rest (a fade at the right end shows there is more).
+ */
+function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return; // a sideways swipe scrolls by itself
+      const max = el.scrollWidth - el.clientWidth;
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; // lines (Firefox) → px
+      // At either end the wheel scrolls the page as usual.
+      if (max <= 0 || (dy > 0 && el.scrollLeft >= max - 1) || (dy < 0 && el.scrollLeft <= 0)) return;
+      e.preventDefault();
+      el.scrollLeft += dy;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  return (
+    <div className="reader-chips">
+      <div ref={ref} className="reader-chips-scroll" role="group" aria-label={label}>
+        {children}
+      </div>
+    </div>
   );
 }

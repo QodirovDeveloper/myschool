@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import { LESSON_LEVELS, type Book, type BookPages, type ExerciseDetail, type Lesson, type LessonSummary, type Level, type Me, type Teacher, type Track, type UnitDetail, type UnitSummary, type Video } from "./types";
+import type { Book, BookPages, ExerciseDetail, Me, Teacher, Track, UnitDetail, UnitSummary, Video } from "./types";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -54,20 +54,6 @@ export const useUnitAnswers = (bookId: string, unit: number) =>
 
 export const useExercise = (id: number) =>
   useQuery({ queryKey: ["exercises", id], queryFn: () => api<ExerciseDetail>(`/exercises/${id}`) });
-
-export const useLessons = (level: string) =>
-  useQuery({
-    queryKey: ["courses", level, "lessons"],
-    queryFn: () => api<LessonSummary[]>(`/courses/${enc(level)}/lessons`),
-    enabled: LESSON_LEVELS.includes(level as Level),
-  });
-
-export const useLesson = (level: string, number: number) =>
-  useQuery({
-    queryKey: ["courses", level, "lessons", number],
-    queryFn: () => api<Lesson>(`/courses/${enc(level)}/lessons/${number}`),
-    enabled: LESSON_LEVELS.includes(level as Level) && Number.isInteger(number) && number > 0,
-  });
 
 // Signed stream URLs live 2 hours: never keep them longer than ~1.5 hours.
 const STREAM_STALE = 60 * 60 * 1000;

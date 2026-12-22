@@ -54,7 +54,7 @@ export function LoginPage() {
           <h1 className="login-title">
             Teach English with <span>Headway</span>
           </h1>
-          <p className="login-lead">Books, audio, video, answers and lesson plans for your classroom screen.</p>
+          <p className="login-lead">Books, audio, video and answers for your classroom screen.</p>
         </div>
         <p className="login-foot">For MySchool teachers</p>
       </section>

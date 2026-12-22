@@ -29,7 +29,7 @@ type Props = { videos: VideoSummary[]; startId: number; unit: number | null; onC
 
 /**
  * The unit's videos in a big panel over the page: over the book in the reader (which stays
- * where it was), and over the unit and lesson pages. One player: the buttons below switch it
+ * where it was), and over the unit page. One player: the buttons below switch it
  * to the unit's other video. Opens paused (metadata only); the teacher presses play, and
  * anything else playing stops.
  */

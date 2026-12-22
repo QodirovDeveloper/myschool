@@ -89,27 +89,6 @@ export type Track = TrackSummary & {
 
 export type Video = VideoSummary & { stream_url: string };
 
-/** Lesson plans exist for Beginner to Intermediate only. */
-export const LESSON_LEVELS: readonly Level[] = ["beginner", "elementary", "pre-intermediate", "intermediate"];
-
-/** GET /courses/{level}/lessons/{number}: gives ids only, content comes from the unit. */
-export type Lesson = {
-  level: Level;
-  number: number;
-  unit: number;
-  title: string;
-  sb_pages: string | null;
-  tb_pages: string | null;
-  wb_homework_pages: string | null;
-  extra: string[];
-  exercise_ids: number[];
-  track_ids: string[];
-  video_ids: number[];
-};
-
-/** Item of GET /courses/{level}/lessons. */
-export type LessonSummary = Pick<Lesson, "number" | "unit" | "title" | "sb_pages">;
-
 /** Item of GET /admin/teachers (admin only). */
 export type Teacher = {
   id: number;

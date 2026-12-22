@@ -1,7 +1,7 @@
 # MySchool Headway — frontend
 
 Teacher-only web app for classroom e-boards (big touch screens, slow PCs and internet).
-Shows Headway books: units, exercises + answers, listening (audio + transcript), videos, lesson plans.
+Shows Headway books: units, exercises + answers, listening (audio + transcript), videos.
 Backend is external, no backend code here: `https://api.myschool.memortech.uz/api/v1`
 (Swagger: https://api.myschool.memortech.uz/docs).
 
@@ -21,21 +21,19 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `src/auth/`: `useSignedIn`, `RequireAuth`. `src/Layout.tsx`: top nav and a per-page `ErrorBoundary`.
 - `src/App.tsx`: only Login and Books are in the first bundle; other pages are `React.lazy` chunks
   (Layout prefetches Units/Unit when idle). Budget from the backend: first-load JS ≤ 150 KB gzip, CSS ≤ 30 KB.
-- `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`), `LessonsIndexPage` (`/lessons`),
+- `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`),
   `BookReaderPage` (`/books/:bookId/read?page=N|index=N&unit=N`: page images, ±1 neighbours preloaded,
   "On this page" exercises of the unit; exercise `page` = section start page),
   `UnitPage` (`/books/:bookId/units/:unit`),
-  `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `LessonsPage` (`/lessons/:level`),
-  `LessonPage` (`/lessons/:level/:number`), `AdminTeachersPage` (`/admin/teachers`, admin only).
+  `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `AdminTeachersPage` (`/admin/teachers`, admin only).
   UI text is English.
-- Lessons (Beginner–Intermediate, `LESSON_LEVELS`) give ids only: `LessonPage` filters its SB unit
-  (`GET /books/<level>-sb/units/<unit>`) by those ids, so answers still load only on demand.
-- `src/unit/Materials.tsx`: exercises + videos + tracks + audio bar, shared by unit and lesson pages.
+- No lesson plans: the user removed them (the API's `/courses/{level}/lessons` is not used).
+- `src/unit/Materials.tsx`: the unit page's exercises + videos + tracks + audio bar.
 - `src/unit/`: `Exercises` (answers fetched on "Show answer"; exercises with `has_answers: false` get "Notes":
   note + Teacher's notes; a note "answers are in the audioscript of track X" shows that transcript), `Listening` (track list + the one
   sticky `AudioBar`: transcript, −5 s, Restart), `Videos` (list; a row opens `VideoSheet`).
-- `src/unit/VideoSheet.tsx`: the one video panel (dark, as big as the screen allows) over the reader,
-  unit and lesson pages: opens paused (`preload="metadata"`, no autoplay), pauses the audio, Escape
+- `src/unit/VideoSheet.tsx`: the one video panel (dark, as big as the screen allows) over the reader
+  and the unit page: opens paused (`preload="metadata"`, no autoplay), pauses the audio, Escape
   closes, buttons switch to the unit's other video (opener / main).
 - `src/media/MediaPlayer.tsx`: the only `<audio>`/`<video>`: renews an expired signed URL on
   `error` and resumes, "Try again" + auto retry on `online`; starting one pauses the others.
@@ -49,16 +47,20 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   without its glass effect: warm paper background, white cards, big display titles, red unit tiles
   with sans numbers (Georgia's old-style figures sat unevenly). Brand: primary `#D20302` (actions),
   secondary `#FFFFFF`; mint `#12a594` = answers and ✓; ink `#1a1d29` = video buttons.
-  Tokens at the top of `src/index.css`. Pages are checked at 1280×720 (e-board at 150 %) and 1920×1080.
-- Top bar (`Layout.tsx`): logo left; pill buttons right (Lesson plans, Teachers for admins, Ctrl+K search,
-  Full screen, Log out). The reader route hides it and has its own header (still with Log out).
+  Tokens at the top of `src/index.css`. Text: root 16 px (17 px and a 1400 px page from 1600 px wide;
+  the user found 18 px too big on desktop). Responsive: pages are checked at 375 px (phone), 768 px
+  (tablet), 1280×720 (e-board at 150 %) and 1920×1080; breakpoints 600 / 900 / 1100 px.
+- Top bar (`Layout.tsx`): logo left; pill buttons right (Teachers for admins, Ctrl+K search,
+  Full screen, Log out), 42 px, icon-only under 900 px; on phones the search takes the whole second
+  line. The reader route hides it and has its own header (still with Log out).
 - Start page (`BooksPage`): compact hero, then two shelves, "Student's Books" and "Workbooks", six
   covers each (under a cover: name; CEFR + units; audio and video counts from the book's unit list),
   My Reading Book "Soon". No "Continue reading" (the user did not want it).
 - Book home (`UnitsPage`): one book only (Student's Book and Workbook are separate books, no tabs):
-  compact header (tilted cover, stats, "Read the book"), unit cards (tile left, title, listened
-  progress; open the reader at the unit, else the list).
-- Lesson plans (`LessonsPage`): one card per unit with its lessons. Admin: one row per teacher.
+  compact header (tilted cover, stats, "Read the book"; on phones a small cover beside the title),
+  unit cards (tile left, title, tracks / videos / pages; no listened progress, no second link: the
+  whole card opens the reader at the unit, or the unit page when the book can't be read).
+- Teachers (`AdminTeachersPage`, admin only): one row per teacher.
 - All answers (`UnitAnswersPage`): two answer cards side by side on wide screens.
 - Reader (`BookReaderPage`): one unit at a time, pages in a column scrolled up and down; the unit's page
   range starts at its opener page (`units` in the hotspots file, Student's Books), else at its first
@@ -73,8 +75,13 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   page; plus dark video chips first in the header chip row. ✓ opens `unit/AnswerSheet` (answers
   hidden until tapped, Show all); videos open `VideoSheet` over the book; a video without a spot
   gets a card above the unit's first page. Player: `unit/PlayerBar` (−5 s, play, +5 s, seek, speed,
-  repeat, transcript). Prev/next unit cards; header hides while scrolling down. The last unit's
-  range reaches its video icons.
+  repeat, transcript; on phones two lines). Prev/next unit cards. The last unit's range reaches its
+  video icons. Header (the user found it covered too much of the book): 40 px buttons, 34 px chips,
+  two rows on every screen (the user wants the media chips on their own lower row): back, unit,
+  title + meta, Unit list, zoom, full screen, log out; below them the videos and tracks in one line,
+  without a scrollbar (fade at the right end, swipe or mouse wheel: `ChipRow`); 93 px in all; it
+  hides while scrolling down. Under 900 px: Unit list icon-only (with search,
+  the only way to the unit page), no zoom (the page fills the width), smaller rail buttons.
 - Design preview without a login (never type a password): `npm run dev`, then in the console
   `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")`; it answers
   the API calls with made-up data in that tab only; `window.__go(path)` moves without a reload.
@@ -99,13 +106,14 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   `tool = await import("/tools/hotspots/videos.js"); await tool.start((await import("/src/api/client.ts")).api)`,
   progress and each unit's match in `window.__videos` (~5 min); for a miss, `tool.inspect(api, bookId)`,
   `tool.lowCandidates(api, bookId, fromIndex, toIndex)` and `tool.probe(api, bookId, index, x, y)`.
-- Played tracks: `lib/listened.ts` (localStorage).
+- Played tracks: `lib/listened.ts` (localStorage): ✓ on the reader's track chips and rail buttons.
 - Logo: `src/ui/Logo.tsx`, traced from the brand logo (maroon `#821725` mark). Icons: `src/ui/Icon.tsx`.
 
 ## Stack
 - Vite + React + TypeScript + TanStack Query + React Router (`react-router` package).
-- Light UI, plain CSS in `src/index.css`, big touch targets (56 px), no animations, no blur filters,
-  shadows only on a few big elements (weak e-board GPUs). Never `fetch(..., { cache: "no-store" })`.
+- Light UI, plain CSS in `src/index.css`, touch targets 46 px (header buttons 40 px, chips and rail
+  buttons 34 px, 30 px under 900 px), no animations, no blur filters, shadows only on a few big
+  elements (weak e-board GPUs). Never `fetch(..., { cache: "no-store" })`.
 - Minimal dependencies: ask before adding one.
 
 ## Docs (read only when the task needs them)

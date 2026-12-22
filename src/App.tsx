@@ -14,9 +14,6 @@ const UnitsPage = lazy(() => import("./pages/UnitsPage").then((m) => ({ default:
 const UnitPage = lazy(() => import("./pages/UnitPage").then((m) => ({ default: m.UnitPage })));
 const UnitAnswersPage = lazy(() => import("./pages/UnitAnswersPage").then((m) => ({ default: m.UnitAnswersPage })));
 const BookReaderPage = lazy(() => import("./pages/BookReaderPage").then((m) => ({ default: m.BookReaderPage })));
-const LessonsIndexPage = lazy(() => import("./pages/LessonsIndexPage").then((m) => ({ default: m.LessonsIndexPage })));
-const LessonsPage = lazy(() => import("./pages/LessonsPage").then((m) => ({ default: m.LessonsPage })));
-const LessonPage = lazy(() => import("./pages/LessonPage").then((m) => ({ default: m.LessonPage })));
 const AdminTeachersPage = lazy(() =>
   import("./pages/AdminTeachersPage").then((m) => ({ default: m.AdminTeachersPage })),
 );
@@ -40,9 +37,6 @@ export function App() {
               <Route path="books/:bookId/read" element={<BookReaderPage />} />
               <Route path="books/:bookId/units/:unit" element={<UnitPage />} />
               <Route path="books/:bookId/units/:unit/answers" element={<UnitAnswersPage />} />
-              <Route path="lessons" element={<LessonsIndexPage />} />
-              <Route path="lessons/:level" element={<LessonsPage />} />
-              <Route path="lessons/:level/:number" element={<LessonPage />} />
               <Route path="admin/teachers" element={<AdminTeachersPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

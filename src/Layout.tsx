@@ -34,30 +34,35 @@ export function Layout() {
     queryClient.clear();
   }
 
-  const isActive = (prefix: string) => (prefix === "/" ? pathname === "/" || pathname.startsWith("/books") : pathname.startsWith(prefix));
-
   return (
     <>
       {!reading && (
         <header className="topnav">
           <Link to="/" className="topnav-logo" aria-label="MySchool: all levels">
-            <Logo tone="dark" size={36} />
+            <Logo tone="dark" size={32} />
           </Link>
           <nav className="topnav-actions" aria-label="Main">
-            <Link to="/lessons" className={isActive("/lessons") ? "nav-pill is-active" : "nav-pill"}>
-              <Icon name="calendar" size={18} />
-              <span className="topnav-label">Lesson plans</span>
-            </Link>
             {me.data?.role === "admin" && (
-              <Link to="/admin/teachers" className={isActive("/admin") ? "nav-pill is-active" : "nav-pill"}>
+              <Link
+                to="/admin/teachers"
+                className={pathname.startsWith("/admin") ? "nav-pill is-active" : "nav-pill"}
+                aria-label="Teachers"
+              >
                 <Icon name="users" size={18} />
                 <span className="topnav-label">Teachers</span>
               </Link>
             )}
             <SearchBox />
             <FullscreenButton />
-            {/* Logout stays on screen on every page: e-board PCs are shared. */}
-            <button type="button" className="nav-pill" onClick={handleLogout} title={me.data?.full_name || me.data?.username}>
+            {/* Logout stays on screen on every page: e-board PCs are shared. The labels hide on
+                narrow screens, so the pills are named for screen readers too. */}
+            <button
+              type="button"
+              className="nav-pill"
+              onClick={handleLogout}
+              aria-label="Log out"
+              title={me.data?.full_name || me.data?.username}
+            >
               <Icon name="logout" size={18} />
               <span className="topnav-label">Log out</span>
             </button>
