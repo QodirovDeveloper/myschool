@@ -1,9 +1,10 @@
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
-import { ApiError, logout } from "../api/client";
-import { pagesQuery, queryClient, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
+import { ApiError } from "../api/client";
+import { pagesQuery, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
 import { type BookPage, type ExerciseSummary, hasKey, type Section, type UnitDetail, type VideoSummary } from "../api/types";
+import { signOut } from "../auth/session";
 import { duration, levelName, PART_NAME, unitGradient } from "../format";
 import { type Hotspot, trackSpots, type VideoSpot, unitOpeners, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
 import { useListened } from "../lib/listened";
@@ -364,10 +365,7 @@ export function BookReaderPage() {
               className="head-btn"
               aria-label="Log out"
               title="Log out"
-              onClick={async () => {
-                await logout();
-                queryClient.clear();
-              }}
+              onClick={() => void signOut()}
             >
               <Icon name="logout" size={18} />
             </button>

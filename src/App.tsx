@@ -14,9 +14,9 @@ const UnitsPage = lazy(() => import("./pages/UnitsPage").then((m) => ({ default:
 const UnitPage = lazy(() => import("./pages/UnitPage").then((m) => ({ default: m.UnitPage })));
 const UnitAnswersPage = lazy(() => import("./pages/UnitAnswersPage").then((m) => ({ default: m.UnitAnswersPage })));
 const BookReaderPage = lazy(() => import("./pages/BookReaderPage").then((m) => ({ default: m.BookReaderPage })));
-const AdminTeachersPage = lazy(() =>
-  import("./pages/AdminTeachersPage").then((m) => ({ default: m.AdminTeachersPage })),
-);
+const AdminsPage = lazy(() => import("./pages/AdminsPage").then((m) => ({ default: m.AdminsPage })));
+const TeachersPage = lazy(() => import("./pages/TeachersPage").then((m) => ({ default: m.TeachersPage })));
+const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 
 export function App() {
   return (
@@ -37,7 +37,9 @@ export function App() {
               <Route path="books/:bookId/read" element={<BookReaderPage />} />
               <Route path="books/:bookId/units/:unit" element={<UnitPage />} />
               <Route path="books/:bookId/units/:unit/answers" element={<UnitAnswersPage />} />
-              <Route path="admin/teachers" element={<AdminTeachersPage />} />
+              <Route path="admin/admins" element={<AdminsPage />} />
+              <Route path="admin/teachers" element={<TeachersPage />} />
+              <Route path="profile" element={<ProfilePage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

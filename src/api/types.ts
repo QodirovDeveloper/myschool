@@ -1,4 +1,5 @@
-// Shapes returned by the API (docs/FRONTEND_GUIDE.uz.md, sections 2 and 5).
+// Shapes returned by the API (docs/FRONTEND_GUIDE.uz.md, sections 2 and 5; roles and accounts:
+// docs/FRONTEND_TASKS_4.uz.md).
 
 export const LEVELS = [
   "beginner",
@@ -28,11 +29,19 @@ export type Book = {
 /** A unit's printed pages, [first, last] (same numbers as a book page's `page`). */
 export type PageRange = [first: number, last: number];
 
+/**
+ * The superadmin (`myschool`, made on the server) manages admins and every teacher; an admin
+ * manages only the teachers they added; a teacher manages nobody.
+ */
+export type Role = "superadmin" | "admin" | "teacher";
+
+/** GET /auth/me (also returned by PATCH /auth/me). */
 export type Me = {
   id: number;
   username: string;
   full_name: string;
-  role: "teacher" | "admin";
+  role: Role;
+  created_at: string; // UTC ISO date
 };
 
 /** Item of GET /books/{book_id}/units. `title` can be "" (show "Unit N"). */
@@ -104,14 +113,17 @@ export type Track = TrackSummary & {
 
 export type Video = VideoSummary & { stream_url: string };
 
-/** Item of GET /admin/teachers (admin only). */
-export type Teacher = {
+/** An account the superadmin or an admin manages: item of GET /admin/users, oldest first. */
+export type Account = {
   id: number;
   username: string;
   full_name: string;
-  role: "teacher" | "admin";
+  role: "admin" | "teacher";
   is_active: boolean;
   created_at: string; // UTC ISO date
+  /** Who added it; null when made on the server or when the admin who added it was deleted. */
+  created_by_id: number | null;
+  created_by_username: string | null;
 };
 
 /** A track label printed on a page: its box in % of the page (from the top left). */

@@ -1,11 +1,26 @@
 import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
-import { logout } from "./api/client";
-import { queryClient, useMe } from "./api/queries";
+import { useMe } from "./api/queries";
+import type { Role } from "./api/types";
+import { signOut } from "./auth/session";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { Icon } from "./ui/Icon";
+import { Icon, type IconName } from "./ui/Icon";
 import { Logo } from "./ui/Logo";
 import { SearchBox } from "./ui/SearchBox";
+
+type MenuLink = { to: string; label: string; icon: IconName };
+
+// The admin menu by role (docs/FRONTEND_TASKS_4.uz.md §3); everyone also has Profile.
+const ADMIN_MENU: Record<Role, MenuLink[]> = {
+  superadmin: [
+    { to: "/admin/admins", label: "Admins", icon: "shield" },
+    { to: "/admin/teachers", label: "Teachers", icon: "users" },
+  ],
+  admin: [{ to: "/admin/teachers", label: "My teachers", icon: "users" }],
+  teacher: [],
+};
+
+const PROFILE: MenuLink = { to: "/profile", label: "Profile", icon: "user" };
 
 export function Layout() {
   const me = useMe();
@@ -29,10 +44,7 @@ export function Layout() {
     return () => clearTimeout(id);
   }, []);
 
-  async function handleLogout() {
-    await logout();
-    queryClient.clear();
-  }
+  const adminMenu = (me.data && ADMIN_MENU[me.data.role]) ?? [];
 
   return (
     <>
@@ -42,24 +54,18 @@ export function Layout() {
             <Logo tone="dark" size={32} />
           </Link>
           <nav className="topnav-actions" aria-label="Main">
-            {me.data?.role === "admin" && (
-              <Link
-                to="/admin/teachers"
-                className={pathname.startsWith("/admin") ? "nav-pill is-active" : "nav-pill"}
-                aria-label="Teachers"
-              >
-                <Icon name="users" size={18} />
-                <span className="topnav-label">Teachers</span>
-              </Link>
-            )}
+            {adminMenu.map((link) => (
+              <MenuPill key={link.to} link={link} active={pathname.startsWith(link.to)} />
+            ))}
             <SearchBox />
             <FullscreenButton />
+            <MenuPill link={PROFILE} active={pathname === PROFILE.to} />
             {/* Logout stays on screen on every page: e-board PCs are shared. The labels hide on
                 narrow screens, so the pills are named for screen readers too. */}
             <button
               type="button"
-              className="nav-pill"
-              onClick={handleLogout}
+              className="nav-pill nav-tail"
+              onClick={() => void signOut()}
               aria-label="Log out"
               title={me.data?.full_name || me.data?.username}
             >
@@ -78,6 +84,21 @@ export function Layout() {
         </ErrorBoundary>
       </main>
     </>
+  );
+}
+
+function MenuPill({ link, active }: { link: MenuLink; active: boolean }) {
+  return (
+    <Link
+      to={link.to}
+      className={active ? "nav-pill is-active" : "nav-pill"}
+      aria-label={link.label}
+      aria-current={active ? "page" : undefined}
+      title={link.label}
+    >
+      <Icon name={link.icon} size={18} />
+      <span className="topnav-label">{link.label}</span>
+    </Link>
   );
 }
 
@@ -100,7 +121,7 @@ function FullscreenButton() {
 
   const label = on ? "Exit full screen" : "Full screen";
   return (
-    <button type="button" className="nav-pill nav-pill-icon" onClick={toggle} aria-label={label} title={label}>
+    <button type="button" className="nav-pill nav-pill-icon nav-tail" onClick={toggle} aria-label={label} title={label}>
       <Icon name={on ? "minimize" : "maximize"} size={18} />
     </button>
   );

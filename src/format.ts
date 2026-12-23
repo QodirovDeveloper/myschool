@@ -1,4 +1,4 @@
-import type { Book, Level } from "./api/types";
+import type { Book, Level, Role } from "./api/types";
 
 /** "pre-intermediate" → "Pre-Intermediate"; "beginner-plus" → "Beginner+" */
 export const levelName = (level: Level): string =>
@@ -24,6 +24,12 @@ export const unitGradient = (unit: number | null): string => {
 
 /** Unit titles can be empty (Upper-Intermediate, Advanced). */
 export const unitTitle = (number: number, title: string): string => title || `Unit ${number}`;
+
+export const ROLE_NAME: Record<Role, string> = { superadmin: "Superadmin", admin: "Admin", teacher: "Teacher" };
+
+/** "2026-12-17T10:00:00Z" → "17 Dec 2026", the same on every PC whatever its language. */
+export const dateText = (iso: string): string =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /** 66 → "1:06"; unknown length → "". */
 export function duration(sec: number | null): string {

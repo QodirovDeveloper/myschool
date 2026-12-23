@@ -16,12 +16,16 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   The PNGs are ~1.2 MB with Cyrillic names: never open them, file names are enough.
 
 ## Code map
-- `src/api/client.ts`: tokens, single-flight refresh, `api<T>()`, `ApiError` (status 0 = network).
-- `src/api/queries.ts`: QueryClient (30 min `staleTime`, no 4xx retries) and query hooks.
+- `src/api/client.ts`: tokens, single-flight refresh, `api<T>()`, `ApiError` (status 0 = network),
+  `changePassword` (profile: saves the new token pair the API answers with).
+- `src/api/queries.ts`: QueryClient (30 min `staleTime`, no 4xx retries) and query hooks; `useMe` (`meKey`),
+  `useAccounts({ role?, created_by? })` = `GET /admin/users` (refetched on every page open, 5 min gc).
 - `src/api/types.ts`: API shapes, `LEVELS` order (`beginner-plus` exists only for Reading books), parts
-  `sb` / `wb` / `rb`, `hasKey` (answers or a Teacher's Book note: `has_answers || has_note`).
+  `sb` / `wb` / `rb`, `hasKey` (answers or a Teacher's Book note: `has_answers || has_note`), `Role`
+  (`superadmin` / `admin` / `teacher`), `Me` (with `created_at`), `Account` (an item of `/admin/users`).
   `src/covers.ts`: book ids that have a cover; Reading books (`<level>-rb`) use `<level>-reading.webp`.
-- `src/auth/`: `useSignedIn`, `RequireAuth`. `src/Layout.tsx`: top nav and a per-page `ErrorBoundary`.
+- `src/auth/`: `useSignedIn`, `RequireAuth`, `signOut` (logout + empty the query cache: shared PCs).
+  `src/Layout.tsx`: top nav (menu by role) and a per-page `ErrorBoundary`.
 - `src/App.tsx`: only Login and Books are in the first bundle; other pages are `React.lazy` chunks
   (Layout prefetches Units/Unit when idle). Budget from the backend: first-load JS ≤ 150 KB gzip, CSS ≤ 30 KB.
 - `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`),
@@ -29,8 +33,11 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   every unit opens the run of such pages around it (contents, audioscripts, Answer key); books
   without units show all pages; exercise `page` = section start page),
   `UnitPage` (`/books/:bookId/units/:unit`),
-  `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `AdminTeachersPage` (`/admin/teachers`, admin only).
-  UI text is English.
+  `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `AdminsPage` (`/admin/admins`, superadmin),
+  `TeachersPage` (`/admin/teachers`: the superadmin's "Teachers" = all, `?by=<account id>|none`; an
+  admin's "My teachers" = only theirs), `ProfilePage` (`/profile`, everyone). UI text is English.
+- `src/admin/accounts.tsx`: the admin pages' shared parts: `ForRoles` guard, account row + editor,
+  "add" form, list states, `useNotice` (the done message at the bottom of the screen).
 - No lesson plans: the user removed them (the API's `/courses/{level}/lessons` is not used).
 - `src/lib/unitRanges.ts`: unit page ranges as PDF indexes from the API's printed `pages`
   (`rangesFromApi`), Student's Book starts moved to our opener pages (`withOpeners`, see Reader),
@@ -50,7 +57,7 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   Track/video queries: 60 min stale, 90 min gc.
 - `src/format.ts`: `levelName` ("beginner-plus" → "Beginner+"), `PART_NAME`, `bookPath` (Reading books
   open straight in the reader), `unitGradient` (each unit's colour in the reader and player, from
-  headway-4th), `unitTitle` (empty title → "Unit N").
+  headway-4th), `unitTitle` (empty title → "Unit N"), `ROLE_NAME`, `dateText` ("17 Dec 2026" on every PC).
 - Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp`.
   Advanced and Beginner+ have no cover: drawn placeholder.
 
@@ -62,9 +69,10 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   Tokens at the top of `src/index.css`. Text: root 16 px (17 px and a 1400 px page from 1600 px wide;
   the user found 18 px too big on desktop). Responsive: pages are checked at 375 px (phone), 768 px
   (tablet), 1280×720 (e-board at 150 %) and 1920×1080; breakpoints 600 / 900 / 1100 px.
-- Top bar (`Layout.tsx`): logo left; pill buttons right (Teachers for admins, Ctrl+K search,
-  Full screen, Log out), 42 px, icon-only under 900 px; on phones the search takes the whole second
-  line. The reader route hides it and has its own header (still with Log out).
+- Top bar (`Layout.tsx`): logo left; pill buttons right: the menu by role (superadmin: Admins,
+  Teachers; admin: My teachers; teacher: none), Ctrl+K search, Full screen, Profile (everyone), Log out;
+  42 px, icon-only under 900 px. On phones: logo, menu and Profile on the first line; search, Full
+  screen and Log out on the second. The reader route hides it and has its own header (still with Log out).
 - Start page (`BooksPage`): compact hero ("Headway from Beginner to Advanced"), then three shelves,
   "Student's Books", "Workbooks" (six covers each; under a cover: name; units; audio and video counts
   from the book's unit list) and "My Reading Book" (4 books, open straight in the reader at
@@ -76,7 +84,18 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   whole card opens the reader at the unit, or the unit page when the book can't be read). Reading
   books (no units): header and "Read the book" only. Workbooks: "Answer key pages" stat.
 - Unit page: Workbooks get "Answers" (mint) next to "Open book": the `AnswerKeySheet`.
-- Teachers (`AdminTeachersPage`, admin only): one row per teacher.
+- Admin pages (`AdminsPage`, `TeachersPage`): a card per account (initials, name + username,
+  Active / Blocked, "Added 17 Dec 2026", one own cell, Edit); from 900 px the cells line up in fixed
+  columns. Edit opens the editor in the card: name, new password, Block / Unblock (at once), Make admin
+  / Make teacher (superadmin) and Delete (both after a confirmation); done actions show a dark message
+  at the bottom for 5 s. Admins: own cell = "N teachers" (counted from `?role=teacher` by
+  `created_by_id`: the API has no count); the name or the count opens Teachers filtered by that admin;
+  delete / make teacher say the admin's teachers stay with the superadmin. Teachers (superadmin):
+  "Added by" cell and filter (admins, You, No admin = `created_by` null). My teachers (admin): no
+  roles, no filter.
+- Profile (`ProfilePage`): name as the title, Log out; "Your account" card (username, role, date
+  added, name form: `PATCH /auth/me`) and "Change password" card (current, new, repeat; 400 "Current
+  password is wrong", 429 "Too many attempts, try again later"), side by side from 900 px.
 - All answers (`UnitAnswersPage`): two answer cards side by side on wide screens.
 - Reader (`BookReaderPage`): one unit at a time, pages in a column scrolled up and down. Unit pages
   come from the API's `pages` (`lib/unitRanges.ts`), but in the Student's Books a unit starts at its
@@ -115,7 +134,9 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   (also below the back matter). The last unit's range reaches its video icons. Back goes to the book
   page, or to the start page for books without units.
 - Design preview without a login (never type a password): `npm run dev`, then in the console
-  `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")`; it answers
+  `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")` (second argument:
+  `"superadmin"` (default), `"admin"` or `"teacher"`; `window.__role("admin")` switches; the accounts
+  answer like the API, incl. 400 / 403 / 404 / 409 / 429); it answers
   the API calls with made-up data in that tab only; `window.__go(path)` moves without a reload.
 - Audio label positions: the API now gives them per page (`tracks`, `exercises`; better coverage, checked
   against the book data). Ours remain the fallback for tracks it placed nowhere:
@@ -157,7 +178,9 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `docs/FRONTEND_TASKS.uz.md`: the backend's answer and rules for us (size budget, pages, cache, data notes).
 - `docs/FRONTEND_TASKS_2.uz.md` (2026-12-21): page `tracks` / `exercises`, unit `pages`, `has_note`,
   Reading books (`rb`), Workbook `answer_pages`. `docs/FRONTEND_TASKS_3.uz.md` (2026-12-22): the urgent
-  fixes (unit pages for every book, Reading shelf, Workbook answers). FRONTEND_GUIDE.uz.md is still the
+  fixes (unit pages for every book, Reading shelf, Workbook answers). `docs/FRONTEND_TASKS_4.uz.md`
+  (2026-12-23): roles (superadmin, admin, teacher), `/admin/users`, the profile page; the exact shapes are
+  in Swagger (`/api/v1/openapi.json`). FRONTEND_GUIDE.uz.md is still the
   2026-12-20 version: the backend's update did not arrive.
 
 ## API rules that are easy to get wrong
@@ -172,7 +195,11 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   from `currentTime`. Never cache it longer than ~1.5 h.
 - Fetch answers only on demand. Audio lists `preload="none"`, video `preload="metadata"`,
   no autoplay, never one player per track.
-- Admin pages only when `GET /auth/me` returns `role: "admin"`.
+- Roles from `GET /auth/me`: `superadmin` (only `myschool`, made on the server), `admin`, `teacher`.
+  Admins page only for the superadmin; Teachers for the superadmin (all teachers) and admins (only the
+  ones they added: others give 404); teachers get no admin menu. Use `/admin/users` (`/admin/teachers`
+  is the old name). Only the superadmin sends `role` (an admin's `role: "admin"` = 403). Nobody edits
+  their own account there (400): that is the profile (`PATCH /auth/me`, `POST /auth/me/password`).
 
 ## Not in the API: don't invent endpoints, ask
 The plan wants student Class Code login, My Reading Book, HTML tests and a Kids level.

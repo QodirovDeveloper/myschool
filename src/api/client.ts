@@ -159,3 +159,17 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) throw await toError(res);
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
+
+/**
+ * Changes the user's own password (profile page). The server ends every other session and
+ * answers with a new token pair, which replaces ours so this tab stays signed in.
+ * 400: the current password is wrong; 429: too many attempts.
+ */
+export async function changePassword(current_password: string, new_password: string): Promise<void> {
+  saveTokens(
+    await api<Tokens>("/auth/me/password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+  );
+}

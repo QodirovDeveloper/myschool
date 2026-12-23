@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { Book, BookPages, ExerciseDetail, Me, Teacher, Track, UnitDetail, UnitSummary, Video } from "./types";
+import type { Account, Book, BookPages, ExerciseDetail, Me, Track, UnitDetail, UnitSummary, Video } from "./types";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,8 +17,9 @@ export const queryClient = new QueryClient({
 
 const enc = encodeURIComponent;
 
-export const useMe = () =>
-  useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me") });
+export const meKey = ["me"] as const;
+
+export const useMe = () => useQuery({ queryKey: meKey, queryFn: () => api<Me>("/auth/me") });
 
 export const useBooks = () =>
   useQuery({ queryKey: ["books"], queryFn: () => api<Book[]>("/books") });
@@ -91,8 +92,23 @@ export const freshTrackUrl = async (bookId: string, trackId: string) =>
 export const freshVideoUrl = async (videoId: number) =>
   (await queryClient.fetchQuery({ ...videoQuery(videoId), staleTime: 0 })).stream_url;
 
-// Admin data must be fresh: no long cache.
-export const teachersKey = ["admin", "teachers"] as const;
+// Accounts (admin pages). Always refetched when a page opens; kept a few minutes only so that
+// going back and forth between Admins and Teachers shows the last list at once meanwhile.
+export const accountsKey = ["admin", "users"] as const;
 
-export const useTeachers = () =>
-  useQuery({ queryKey: teachersKey, queryFn: () => api<Teacher[]>("/admin/teachers"), staleTime: 0, gcTime: 0 });
+/** The superadmin's filters; an admin always gets only the teachers they added. */
+export type AccountFilter = { role?: Account["role"]; created_by?: number };
+
+export const useAccounts = (filter: AccountFilter = {}) =>
+  useQuery({
+    queryKey: [...accountsKey, filter],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (filter.role) params.set("role", filter.role);
+      if (filter.created_by !== undefined) params.set("created_by", String(filter.created_by));
+      const query = params.toString();
+      return api<Account[]>(`/admin/users${query ? `?${query}` : ""}`);
+    },
+    staleTime: 0,
+    gcTime: 5 * 60 * 1000,
+  });

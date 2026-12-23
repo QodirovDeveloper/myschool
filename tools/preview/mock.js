@@ -1,14 +1,16 @@
 // Design preview without a login: answers the app's API calls in this browser tab with made-up
 // data (books incl. Reading books, units with page ranges and Answer key pages, pages drawn as
-// SVG with label and exercise positions, tracks, a short canvas video, teachers), so every page
-// can be looked at and clicked through while nobody is signed in. Dev only; nothing reaches the
-// real API and nothing is saved. Never type a real password for a preview.
+// SVG with label and exercise positions, tracks, a short canvas video, admins and teachers), so
+// every page can be looked at and clicked through while nobody is signed in. Dev only; nothing
+// reaches the real API and nothing is saved. Never type a real password for a preview.
 //
 //   npm run dev, open http://localhost:5173, then in the browser console:
 //   (await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")
+//   (await import("/tools/preview/mock.js")).start("/admin/admins", "superadmin")  // or "admin", "teacher"
 //
-// Move around with window.__go("/books/elementary-sb") (no reload). A reload ends the preview:
-// the fake session is removed first, so the app goes back to the login page.
+// Move around with window.__go("/books/elementary-sb") (no reload); window.__role("teacher")
+// switches the signed-in account. A reload ends the preview: the fake session is removed first,
+// so the app goes back to the login page.
 
 const LEVELS = ["beginner", "elementary", "pre-intermediate", "intermediate", "upper-intermediate", "advanced"];
 const READING = [["beginner", 49], ["beginner-plus", 79], ["elementary", 81], ["pre-intermediate", 71]];
@@ -128,12 +130,114 @@ const answer = (e) => ({
   note: e.has_note ? `The answers are in the audioscript of track ${e.unit}.3.` : null,
 });
 
+// --- Accounts: /auth/me, /admin/users (docs/FRONTEND_TASKS_4.uz.md) ---
+// Who is signed in, by role: myschool (superadmin), aziza (admin), dilnoza (teacher).
+const ME = { superadmin: 1, admin: 2, teacher: 5 };
+let role = "superadmin";
+// Made up for the profile's "Change password" only (every account starts with it; 5 wrong
+// "current password" tries give 429 like the real API). Never a real password.
+const PREVIEW_PASSWORD = "preview-only";
+const passwords = new Map();
+let wrongTries = 0;
+
+const dayAt = (day) => `2026-12-${String(day).padStart(2, "0")}T09:00:00Z`;
+const person = (id, username, full_name, kind, day, by, is_active = true) => ({ id, username, full_name, role: kind, is_active, created_at: dayAt(day), created_by_id: by, created_by_username: null });
+const accounts = [
+  person(1, "myschool", "MySchool", "superadmin", 1, null),
+  person(2, "aziza", "Aziza Karimova", "admin", 3, 1),
+  person(3, "bobur", "Bobur Aliyev", "admin", 4, 1, false),
+  person(4, "kamola", "Kamola Yusupova", "admin", 15, 1),
+  person(5, "dilnoza", "Dilnoza Rahimova", "teacher", 5, 2),
+  person(6, "jasur", "Jasur Tursunov", "teacher", 6, 2, false),
+  person(7, "malika", "Malika Saidova", "teacher", 7, 3),
+  person(8, "sardor", "Sardor Nazarov", "teacher", 9, 1),
+  person(9, "nodira", "Nodira Ergasheva", "teacher", 10, null),
+  person(10, "farrux", "Farrux Olimov", "teacher", 12, 2),
+  person(11, "zarina", "", "teacher", 14, 1),
+];
+let nextId = 12;
+for (const a of accounts) a.created_by_username = accounts.find((b) => b.id === a.created_by_id)?.username ?? null;
+
+const fail = (status, code, message) => new Response(JSON.stringify({ error: { code, message } }), { status, headers: { "Content-Type": "application/json" } });
+const me = () => accounts.find((a) => a.id === ME[role]);
+const meBody = () => { const { id, username, full_name, role: r, created_at } = me(); return { id, username, full_name, role: r, created_at }; };
+/** Accounts the signed-in user manages: the superadmin all but itself, an admin the teachers they added. */
+const managed = () => {
+  const m = me();
+  if (m.role === "superadmin") return accounts.filter((a) => a.id !== m.id);
+  if (m.role === "admin") return accounts.filter((a) => a.role === "teacher" && a.created_by_id === m.id);
+  return null;
+};
+const body = (req) => { try { return JSON.parse(req.body ?? "{}"); } catch { return {}; } };
+
+function listUsers(req) {
+  const list = managed();
+  if (!list) return fail(403, "forbidden", "Admins only");
+  const kind = req.query.get("role");
+  const by = req.query.get("created_by");
+  return list.filter((a) => (!kind || a.role === kind) && (by === null || String(a.created_by_id) === by));
+}
+
+function createUser(req) {
+  const m = me();
+  const b = body(req);
+  const kind = b.role ?? "teacher";
+  if (m.role === "teacher" || (kind === "admin" && m.role !== "superadmin")) return fail(403, "forbidden", "Only the superadmin adds admins");
+  if (!/^[A-Za-z0-9._-]{3,50}$/.test(b.username ?? "") || (b.password ?? "").length < 8) return fail(422, "validation_error", "Username 3–50 characters (letters, numbers, . _ -), password at least 8");
+  if (accounts.some((a) => a.username.toLowerCase() === b.username.toLowerCase())) return fail(409, "username_taken", "Username is already taken");
+  const a = { id: nextId++, username: b.username, full_name: b.full_name ?? "", role: kind, is_active: true, created_at: new Date().toISOString(), created_by_id: m.id, created_by_username: m.username };
+  accounts.push(a);
+  return new Response(JSON.stringify(a), { status: 201, headers: { "Content-Type": "application/json" } });
+}
+
+function updateUser(id, req) {
+  if (id === me().id) return fail(400, "own_account", "Use the profile page for your own account");
+  const a = managed()?.find((x) => x.id === id);
+  if (!a) return fail(404, "not_found", "No such account");
+  const b = body(req);
+  if (b.role != null && me().role !== "superadmin") return fail(403, "forbidden", "Only the superadmin changes roles");
+  if (b.full_name != null) a.full_name = b.full_name;
+  if (b.password != null) passwords.set(a.id, b.password);
+  if (b.is_active != null) a.is_active = b.is_active;
+  if (b.role != null) a.role = b.role;
+  return a;
+}
+
+function deleteUser(id) {
+  if (id === me().id) return fail(400, "own_account", "You cannot delete your own account");
+  const a = managed()?.find((x) => x.id === id);
+  if (!a) return fail(404, "not_found", "No such account");
+  accounts.splice(accounts.indexOf(a), 1);
+  // A deleted admin's teachers stay; only the superadmin manages them.
+  for (const t of accounts) if (t.created_by_id === id) Object.assign(t, { created_by_id: null, created_by_username: null });
+  return null;
+}
+
+function changeOwnPassword(req) {
+  const b = body(req);
+  if (wrongTries >= 5) return fail(429, "too_many_attempts", "Too many attempts");
+  if (b.current_password !== (passwords.get(me().id) ?? PREVIEW_PASSWORD)) {
+    wrongTries++;
+    return fail(400, "wrong_password", "Current password is wrong");
+  }
+  if ((b.new_password ?? "").length < 8) return fail(422, "validation_error", "New password: at least 8 characters");
+  wrongTries = 0;
+  passwords.set(me().id, b.new_password);
+  return { access_token: "preview", refresh_token: "preview", token_type: "bearer", expires_in: 3600 };
+}
+
 let videoUrl = "/__preview/video.mp4"; // replaced by a real little video once start() made one
 
 const routes = [
   [/^\/auth\/refresh$/, () => ({ access_token: "preview", refresh_token: "preview" })],
   [/^\/auth\/logout$/, () => null],
-  [/^\/auth\/me$/, () => ({ id: 1, username: "demo", full_name: "Demo Teacher", role: "admin" })],
+  [/^\/auth\/me$/, (m, req) => {
+    if (req.method === "PATCH") me().full_name = String(body(req).full_name ?? "").trim();
+    return meBody();
+  }],
+  [/^\/auth\/me\/password$/, (m, req) => changeOwnPassword(req)],
+  [/^\/admin\/users$/, (m, req) => (req.method === "POST" ? createUser(req) : listUsers(req))],
+  [/^\/admin\/users\/(\d+)$/, ([, id], req) => (req.method === "DELETE" ? deleteUser(+id) : updateUser(+id, req))],
   [/^\/books$/, () => books],
   [/^\/books\/([^/]+)\/units$/, ([, id]) => Array.from({ length: books.find((b) => b.id === id)?.units_count ?? 12 }, (_, i) => { const d = unit(id, i + 1); return { number: i + 1, title: d.title, tracks_count: d.tracks.length, videos_count: d.videos.length, pages: d.pages, answer_pages: d.answer_pages }; })],
   [/^\/books\/([^/]+)\/units\/(\d+)$/, ([, id, u]) => unit(id, +u)],
@@ -142,11 +246,6 @@ const routes = [
   [/^\/books\/([^/]+)\/tracks\/([^/]+)$/, ([, id, t]) => ({ id: decodeURIComponent(t), title: "Where's Maria?", duration_sec: 66, book_id: id, unit: 1, exercise_ids: [], transcript: "A = Andrew  M = Maria\nA Hello. My name's Andrew. What's your name?\nM Maria.\nA Where are you from, Maria?\nM I'm from Brazil.", stream_url: "/__preview/audio.mp3" })],
   [/^\/videos\/(\d+)$/, ([, v]) => ({ id: +v, unit: Math.floor(+v / 10), kind: +v % 10 === 1 ? "opener" : "main", title: "Preview", duration_sec: 528, stream_url: videoUrl })],
   [/^\/exercises\/(\d+)$/, ([, e]) => answer(exercises.get(+e) ?? { id: +e, number: 1, page: 12, track_ids: [], has_answers: true, book_id: "elementary-sb", unit: 1, section: "Personal information" })],
-  [/^\/admin\/teachers$/, () => [
-    { id: 1, username: "demo", full_name: "Demo Teacher", role: "admin", is_active: true, created_at: "2026-12-01T09:00:00Z" },
-    { id: 2, username: "aziza", full_name: "Aziza Karimova", role: "teacher", is_active: true, created_at: "2026-12-05T09:00:00Z" },
-    { id: 3, username: "bobur", full_name: "Bobur Aliyev", role: "teacher", is_active: false, created_at: "2026-12-10T09:00:00Z" },
-  ]],
 ];
 
 const json = (body, status = 200) =>
@@ -181,16 +280,20 @@ async function makeVideo() {
   videoUrl = URL.createObjectURL(new Blob(parts, { type: "video/webm" }));
 }
 
-export async function start(path = "/") {
+export async function start(path = "/", as = role) {
+  role = as;
   window.__realFetch ??= window.fetch;
   window.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input.url;
     const at = url.indexOf("/api/v1/");
     if (at < 0) return window.__realFetch(input, init);
-    const route = url.slice(at + 7).split("?")[0];
+    const [route, search = ""] = url.slice(at + 7).split("?");
+    const req = { method: (init?.method ?? (typeof input === "string" ? "GET" : input.method)).toUpperCase(), body: init?.body, query: new URLSearchParams(search) };
     for (const [re, answerWith] of routes) {
       const m = route.match(re);
-      if (m) return json(answerWith(m));
+      if (!m) continue;
+      const out = answerWith(m, req);
+      return out instanceof Response ? out : json(out);
     }
     return json({ error: { code: "not_found", message: "Not in the preview data" } }, 404);
   };
@@ -205,6 +308,13 @@ export async function start(path = "/") {
     history.pushState({}, "", to);
     dispatchEvent(new PopStateEvent("popstate"));
   };
+  /** Sign in as another account (superadmin, admin, teacher) without a reload. */
+  window.__role = async (next) => {
+    role = next;
+    const { queryClient } = await import("/src/api/queries.ts");
+    await queryClient.resetQueries();
+    return `signed in as ${me().username} (${next})`;
+  };
   window.__go(path);
-  return "preview ready";
+  return `preview ready, signed in as ${me().username} (${role})`;
 }
