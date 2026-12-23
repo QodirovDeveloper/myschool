@@ -1,15 +1,17 @@
-// Book ids with a cover in public/covers/ (made by `npm run covers`).
-// Advanced has no cover yet: the books page shows a text placeholder.
+// Book ids with a cover in public/covers/ (made by `npm run covers`); others get a drawn placeholder.
 const COVERS = new Set([
   "beginner-sb", "beginner-wb",
   "elementary-sb", "elementary-wb",
   "pre-intermediate-sb", "pre-intermediate-wb",
   "intermediate-sb", "intermediate-wb",
   "upper-intermediate-sb", "upper-intermediate-wb",
+  "advanced-sb", "advanced-wb",
 ]);
 
-// My Reading Book covers by level (Beginner+ has none yet).
-const READING_COVERS = new Set(["beginner", "elementary", "pre-intermediate", "intermediate", "upper-intermediate"]);
+// My Reading Book covers by level.
+const READING_COVERS = new Set([
+  "beginner", "beginner-plus", "elementary", "pre-intermediate", "intermediate", "upper-intermediate",
+]);
 
 export const readingCoverUrl = (level: string): string | null =>
   READING_COVERS.has(level) ? `/covers/${level}-reading.webp` : null;

@@ -12,7 +12,7 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `npm run typecheck`: type check only (no linter yet).
 - API base URL: `VITE_API_URL` (see `.env.example`), default is the production API.
 - Build target Chrome 87+ (old e-board browsers), set in `vite.config.ts`.
-- `npm run covers`: regenerate `public/covers/*.webp` from the PNGs in `st/`, `wr/`, `my/` (sharp).
+- `npm run covers`: regenerate `public/covers/*.webp` from the PNG / WebP images in `st/`, `wr/`, `my/` (sharp).
   The PNGs are ~1.2 MB with Cyrillic names: never open them, file names are enough.
 
 ## Code map
@@ -58,8 +58,9 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `src/format.ts`: `levelName` ("beginner-plus" → "Beginner+"), `PART_NAME`, `bookPath` (Reading books
   open straight in the reader), `unitGradient` (each unit's colour in the reader and player, from
   headway-4th), `unitTitle` (empty title → "Unit N"), `ROLE_NAME`, `dateText` ("17 Dec 2026" on every PC).
-- Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp`.
-  Advanced and Beginner+ have no cover: drawn placeholder.
+- Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp`, made from the
+  PNG or WebP sources in `st/`, `wr/`, `my/` (every book has one now; a book without one gets a drawn
+  placeholder, `src/ui/Cover.tsx`).
 
 ## Design
 - Modelled on the user's earlier site `D:\ikkinchi-miya\ikkinchi-miya\headway-4th` (read-only reference),
