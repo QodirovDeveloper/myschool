@@ -57,13 +57,14 @@ function unit(bookId, u) {
         }),
       }))
     : [];
-  const hasAudio = bookId.endsWith("-sb") || /^(elementary|upper|advanced)/.test(bookId);
+  // Every Student's Book and Workbook has audio (Beginner, Pre-Intermediate and Intermediate
+  // Workbooks since 2026-12-24).
   return {
     book_id: bookId,
     number: u,
     title: /^(upper|advanced)/.test(bookId) ? "" : TITLES[(u - 1) % TITLES.length],
     sections,
-    tracks: hasAudio ? Array.from({ length: 9 }, (_, k) => ({ id: `${u}.${k + 1}`, title: k % 3 === 1 ? "" : TRACK_TITLES[k % 6], duration_sec: 40 + k * 17 })) : [],
+    tracks: Array.from({ length: 9 }, (_, k) => ({ id: `${u}.${k + 1}`, title: k % 3 === 1 ? "" : TRACK_TITLES[k % 6], duration_sec: 40 + k * 17 })),
     videos: bookId.endsWith("-sb")
       ? [
           { id: u * 10 + 1, unit: u, kind: "opener", title: `Unit ${u} opener`, duration_sec: 103 },

@@ -142,13 +142,18 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Audio label positions: the API now gives them per page (`tracks`, `exercises`; better coverage, checked
   against the book data). Ours remain the fallback for tracks it placed nowhere:
   `public/hotspots/<book-id>.json` = `{ pages: { <index>: [[track, x, y, w, h]] } }` in % of the page,
-  made by `tools/hotspots/detect.js` from the page images. To regenerate: `npm run dev`, log in, then in the browser
-  console: `tool = await import("/tools/hotspots/detect.js"); tool.start((await import("/src/api/client.ts")).api)`
-  and watch `window.__hotspots`. `vite.config.ts` adds the dev-only `/media` proxy and `/__hotspots` save.
-  Misread numbers checked by eye against the pages are in `tools/hotspots/fixes.json` (40 labels, e.g.
+  made by `tools/hotspots/detect.js` from the page images, for all 6 SB and 6 WB (the Beginner,
+  Pre-Intermediate and Intermediate Workbooks got audio on 2026-12-24). To regenerate: `npm run dev`, log in,
+  then in the console `tool = await import("/tools/hotspots/detect.js"); await tool.prepare((await
+  import("/src/api/client.ts")).api)`, then `tool.scanAll()` (any tab, ~10 min for all books, progress in
+  `window.__hotspots`, scans cached in `tools/hotspots/cache`). To add books without touching the
+  others: `tool.prepare(api, ["beginner-wb"])` and `tool.scanAll({ only: ["beginner-wb"] })`.
+  `vite.config.ts` adds the dev-only `/media` proxy and `/__hotspots` save. Our reading of the
+  Workbook labels is weaker (where both have a label the API was right every time).
+  Misread numbers checked by eye against the pages are in `tools/hotspots/fixes.json` (54 labels, e.g.
   a printed 1.7 read as 1.8); detect.js applies them when it saves, and
-  `node tools/hotspots/apply-fixes.mjs` applies them to the current files. detect.js writes only the
-  labels: run videos.js after it.
+  `node tools/hotspots/apply-fixes.mjs` applies them to the current files. Saving rewrites a whole
+  file: after saving a Student's Book run videos.js again.
 - Video icon positions and unit openers (Student's Books): `videos: { <index>: [[kind, unit, x, y, w, h]] }`
   and `units: { <unit>: [opener index, printed page] }` in the same files, made by
   `tools/hotspots/videos.js` (finds the two printed icons by shape, any level colour; openers in page

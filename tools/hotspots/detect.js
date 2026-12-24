@@ -11,6 +11,11 @@
 //                      each book is cached in tools/hotspots/cache, so a reload loses nothing
 //   3. any time:       await tool.reread({ maxDistance: 12 });   // learn, read, save
 //
+// Saving rewrites the whole file, so a Student's Book loses the video icons and unit openers
+// that tools/hotspots/videos.js adds: run that again after saving one. To add books without
+// touching the others, prepare only them and save only them (every cached book still teaches
+// the digits): tool.prepare(api, ["beginner-wb"]), then tool.scanAll({ only: ["beginner-wb"] }).
+//
 // Output: public/hotspots/<book-id>.json = { book_id, pages: { <index>: [[track, x, y, w, h]] } }
 // with x, y, w, h in % of the page. Labels whose number can't be read are left out.
 
@@ -229,7 +234,10 @@ export function readGlyphs(glyphs) {
 // ---------- book data ----------
 
 const LEARN_FROM = ["beginner-sb", "elementary-sb", "pre-intermediate-sb", "intermediate-sb"];
-const ALL_BOOKS = [...LEARN_FROM, "upper-intermediate-sb", "advanced-sb", "elementary-wb", "upper-intermediate-wb", "advanced-wb"];
+const ALL_BOOKS = [
+  ...LEARN_FROM, "upper-intermediate-sb", "advanced-sb",
+  "beginner-wb", "elementary-wb", "pre-intermediate-wb", "intermediate-wb", "upper-intermediate-wb", "advanced-wb",
+];
 const INPUT_KEY = "hotspot-input";
 
 /** Step 1 (logged-in tab): page links, track ids and exercise tracks per page → localStorage. */
@@ -299,14 +307,14 @@ async function scanBook(book) {
   if (!res.ok) throw new Error(`cache ${book.id}: ${res.status}`);
 }
 
-/** Step 2 (any tab, even logged out): scan the books not cached yet. Then reread(). */
-export async function scanAll() {
+/** Step 2 (any tab, even logged out): scan the books not cached yet. Then reread(opts). */
+export async function scanAll(opts = {}) {
   const input = JSON.parse(localStorage.getItem(INPUT_KEY) ?? "[]");
   state.phase = "scanning";
   try {
     for (const book of input) if (!(await cached(book.id))) await scanBook(book);
     state.phase = "reading";
-    await reread();
+    await reread(opts);
     state.phase = "done";
   } catch (e) {
     state.phase = "failed";
@@ -437,7 +445,10 @@ async function save(bookId, pages) {
   if (!res.ok) throw new Error(`save ${bookId}: ${res.status}`);
 }
 
-/** Step 3: learn the digits, read every label and save public/hotspots/*.json (from the cache). */
+/**
+ * Step 3: learn the digits, read every label and save public/hotspots/*.json (from the cache).
+ * opts.only: save just these books; opts.save === false: save nothing.
+ */
 export async function reread(opts = {}) {
   const maxDistance = opts.maxDistance ?? 12;
   const scans = {};
@@ -460,7 +471,7 @@ export async function reread(opts = {}) {
     readAll(scans[id], maxDistance);
     const { pages, stats } = pagesOf(scans[id]);
     state.stats[id] = stats;
-    if (opts.save !== false) await save(id, pages);
+    if (opts.save !== false && (!opts.only || opts.only.includes(id))) await save(id, pages);
   }
   state.samples = Object.fromEntries([...samples].map(([k, v]) => [k, v.length]));
   return state.stats;
