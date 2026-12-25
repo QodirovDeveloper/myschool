@@ -4,7 +4,8 @@
 //   POST /__hotspots/scan/<book-id>   → tools/hotspots/cache/<book-id>.json (raw scan, not in git)
 import { mkdirSync, writeFileSync } from "node:fs";
 
-const ROUTE = /^\/(scan\/)?([a-z]+(?:-[a-z]+)*-(?:sb|wb))$/;
+// Book ids like elementary-sb or kids-5-cb.
+const ROUTE = /^\/(scan\/)?([a-z0-9]+(?:-[a-z0-9]+)*-(?:sb|wb|cb|tb))$/;
 
 export default function saveHotspots() {
   return {
