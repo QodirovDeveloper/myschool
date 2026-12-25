@@ -28,9 +28,10 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   `src/covers.ts`: book ids that have a cover; Reading books (`<level>-rb`) use `<level>-reading.webp`.
 - `src/auth/`: `useSignedIn`, `RequireAuth`, `signOut` (logout + empty the query cache: shared PCs).
   `src/Layout.tsx`: top nav (menu by role) and a per-page `ErrorBoundary`.
-- `src/App.tsx`: only Login and Books are in the first bundle; other pages are `React.lazy` chunks
+- `src/App.tsx`: only Login and the books pages (Headway `/`, Kids `/kids`) are in the first bundle; other pages are `React.lazy` chunks
   (Layout prefetches Units/Unit when idle). Budget from the backend: first-load JS ≤ 150 KB gzip, CSS ≤ 30 KB.
-- `src/pages/`: `LoginPage`, `BooksPage` (`/`), `UnitsPage` (`/books/:bookId`),
+- `src/pages/`: `LoginPage`, `BooksPage` (`/`: Headway and My Reading Book) and `KidsPage` (`/kids`), both
+  in `BooksPage.tsx`, `UnitsPage` (`/books/:bookId`),
   `BookReaderPage` (`/books/:bookId/read?page=N|index=N&unit=N`: one unit's pages; a page outside
   every unit opens the run of such pages around it (contents, audioscripts, Answer key); books
   without units show all pages; exercise `page` = section start page),
@@ -79,15 +80,18 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   Teachers; admin: My teachers; teacher: none), Ctrl+K search, Full screen, Profile (everyone), Log out;
   42 px, icon-only under 900 px. On phones: logo, menu and Profile on the first line; search, Full
   screen and Log out on the second. The reader route hides it and has its own header (still with Log out).
-- Start page (`BooksPage`): compact hero ("Headway from Beginner to Advanced"), then the shelves
-  "Student's Books", "Workbooks" (six covers each; under a cover: name; units; audio and video counts
-  from the book's unit list), "My Reading Book" (4 books, open straight in the reader at `?index=1`)
-  and "Kids · Family and Friends": a group per level (Kids 1 … Kids 5, orange label) with its Class
-  Book, Workbook and Teacher's Book, named by the part; three cover slots a group, two groups in a row
-  from 1000 px, so the covers match the shelves above. Kids books without units open in the reader;
-  kids-5-cb (one unit, its class audio) opens its book page. "Coming soon" only for reading covers the
-  API has no book for. No "Continue reading"
-  and no CEFR levels (A1 … C1) anywhere: the user removed both.
+- Start pages: Headway (`/`) and Kids (`/kids`) are separate pages (the user asked on 2026-12-25), with
+  a "Headway | Kids" switch at the top of both (white pill group, the open one red). No "Continue
+  reading" and no CEFR levels (A1 … C1) anywhere: the user removed both.
+  - Headway (`BooksPage`): compact hero ("Headway from Beginner to Advanced"), then the shelves
+    "Student's Books", "Workbooks" (six covers each; under a cover: name; units; audio and video counts
+    from the book's unit list) and "My Reading Book" (4 books, open straight in the reader at
+    `?index=1`); "Coming soon" only for reading covers the API has no book for.
+  - Kids (`KidsPage`): hero "Kids · Family and Friends 1 to 5", then a shelf per level (Kids 1 … Kids 5)
+    with its Class Book, Workbook and Teacher's Book, named by the part; three cover slots a level, two
+    levels in a row from 1000 px, so the covers match the Headway shelves. Kids books without units
+    open in the reader; kids-5-cb (one unit, its class audio) opens its book page. A Kids book's back
+    links ("Kids books" on its page, the reader's back) lead to `/kids`.
 - Book home (`UnitsPage`): one book only (Student's Book and Workbook are separate books, no tabs):
   compact header (tilted cover, stats, "Read the book"; on phones a small cover beside the title),
   unit cards (tile left, title, tracks / videos / pages; no listened progress, no second link: the

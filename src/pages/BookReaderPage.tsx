@@ -298,7 +298,11 @@ export function BookReaderPage() {
         {/* As wide as the pages (at least room for its buttons), like headway-4th */}
         <div className="reader-card" style={{ maxWidth: Math.max(width + 2 * SIDE, 680) }}>
         <div className="reader-head-row">
-          <Link className="head-btn" to={noUnits ? "/" : `/books/${bookId}`} aria-label={noUnits ? "All books" : "Back to the book"}>
+          <Link
+            className="head-btn"
+            to={noUnits ? (kids ? "/kids" : "/") : `/books/${bookId}`}
+            aria-label={noUnits ? "All books" : "Back to the book"}
+          >
             <Icon name="arrowLeft" size={18} />
           </Link>
           <span className="unit-badge" style={{ background: unitGradient(unit) }}>

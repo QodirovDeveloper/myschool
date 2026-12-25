@@ -66,9 +66,9 @@ export function UnitsPage() {
   return (
     <>
       <nav className="page-nav">
-        <Link className="btn" to="/">
+        <Link className="btn" to={kids ? "/kids" : "/"}>
           <Icon name="arrowLeft" size={20} />
-          All books
+          {kids ? "Kids books" : "All books"}
         </Link>
       </nav>
 

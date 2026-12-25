@@ -8,18 +8,47 @@ import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 
 type Media = { tracks: number; videos: number };
+type Series = "headway" | "kids";
 
 /**
- * Start page: the Student's Books, the Workbooks and MySchool's My Reading Books, one cover
- * per level (like headway-4th), then the Kids books (Family and Friends) grouped by level.
- * Books without units open straight in the reader (pages only).
+ * Start page (`/`): Headway, the Student's Books, the Workbooks and MySchool's My Reading Books,
+ * one cover per level (like headway-4th). Books without units open straight in the reader.
  */
 export function BooksPage() {
+  return <Library series="headway" />;
+}
+
+/** `/kids`: the Kids books (Family and Friends 2nd edition) grouped by level. */
+export function KidsPage() {
+  return <Library series="kids" />;
+}
+
+/** Headway and Kids are separate pages; this switch at the top of both moves between them. */
+function LibraryTabs({ current }: { current: Series }) {
+  const tab = (series: Series, to: string, label: string) => (
+    <Link
+      to={to}
+      className={current === series ? "library-tab is-active" : "library-tab"}
+      aria-current={current === series ? "page" : undefined}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav className="library-tabs" aria-label="Book series">
+      {tab("headway", "/", "Headway")}
+      {tab("kids", "/kids", "Kids")}
+    </nav>
+  );
+}
+
+function Library({ series }: { series: Series }) {
   const { data: books, error, isPending, refetch } = useBooks();
+  const shown = (books ?? []).filter((b) => isKids(b.level) === (series === "kids"));
   // Audio and video counts come from each book's unit list (small; the book page reuses it).
-  const lists = useQueries({ queries: (books ?? []).map((b) => ({ ...unitsQuery(b.id), enabled: b.units_count > 0 })) });
+  const lists = useQueries({ queries: shown.map((b) => ({ ...unitsQuery(b.id), enabled: b.units_count > 0 })) });
   const media = new Map<string, Media | null>(
-    (books ?? []).map((b, k) => {
+    shown.map((b, k) => {
       const units = lists[k]?.data;
       const counts = units
         ? { tracks: units.reduce((n, u) => n + u.tracks_count, 0), videos: units.reduce((n, u) => n + u.videos_count, 0) }
@@ -28,28 +57,46 @@ export function BooksPage() {
     }),
   );
   const shelf = (part: Book["part"]) =>
-    LEVELS.map((level) => books?.find((b) => b.level === level && b.part === part)).filter((b): b is Book => Boolean(b));
+    LEVELS.map((level) => shown.find((b) => b.level === level && b.part === part)).filter((b): b is Book => Boolean(b));
   // Kids: per level its Class Book, Workbook and (levels 3 and 4) Teacher's Book.
   const kids = KIDS_LEVELS.map((level) => ({
     level,
-    books: KIDS_PARTS.map((part) => books?.find((b) => b.level === level && b.part === part)).filter((b): b is Book => Boolean(b)),
+    books: KIDS_PARTS.map((part) => shown.find((b) => b.level === level && b.part === part)).filter((b): b is Book => Boolean(b)),
   })).filter((g) => g.books.length > 0);
   // Reading covers we have but the API has no book for yet.
-  const soon = books ? LEVELS.filter((level) => readingCoverUrl(level) && !books.some((b) => b.part === "rb" && b.level === level)) : [];
+  const soon =
+    books && series === "headway"
+      ? LEVELS.filter((level) => readingCoverUrl(level) && !books.some((b) => b.part === "rb" && b.level === level))
+      : [];
 
   return (
     <>
-      <header className="hero">
-        <p className="kicker">MySchool · Headway 5th edition</p>
-        <h1 className="hero-title">
-          Headway
-          <span>from Beginner to Advanced</span>
-        </h1>
-        <p className="hero-lead">
-          Pick a book and open it: <b>▶</b> plays the audio, <b>✓</b> shows the answers, and the unit's videos play
-          right in the book.
-        </p>
-      </header>
+      <LibraryTabs current={series} />
+      {series === "headway" ? (
+        <header className="hero">
+          <p className="kicker">MySchool · Headway 5th edition</p>
+          <h1 className="hero-title">
+            Headway
+            <span>from Beginner to Advanced</span>
+          </h1>
+          <p className="hero-lead">
+            Pick a book and open it: <b>▶</b> plays the audio, <b>✓</b> shows the answers, and the unit's videos play
+            right in the book.
+          </p>
+        </header>
+      ) : (
+        <header className="hero">
+          <p className="kicker">MySchool · Family and Friends 2nd edition</p>
+          <h1 className="hero-title">
+            Kids
+            <span>Family and Friends 1 to 5</span>
+          </h1>
+          <p className="hero-lead">
+            Class Books, Workbooks and Teacher's Books open right in the reader; <b>Kids 5 Class Book</b> also has its
+            class audio.
+          </p>
+        </header>
+      )}
 
       {isPending ? (
         <p className="muted">Loading books…</p>
@@ -60,33 +107,29 @@ export function BooksPage() {
             Try again
           </button>
         </div>
-      ) : (
+      ) : series === "headway" ? (
         <>
           <Shelf id="sb" title="Student's Books" books={shelf("sb")} media={media} />
           <Shelf id="wb" title="Workbooks" books={shelf("wb")} media={media} />
           <Shelf id="rb" title="My Reading Book" books={shelf("rb")} media={media} />
-          {kids.length > 0 && (
-            <section className="shelf" aria-labelledby="kids-title">
-              <h2 id="kids-title" className="shelf-title">
-                Kids <span className="shelf-sub">Family and Friends</span>
+        </>
+      ) : kids.length === 0 ? (
+        <p className="muted">The Kids books are not added yet.</p>
+      ) : (
+        <div className="kids-levels">
+          {kids.map((g) => (
+            <section key={g.level} className="kids-level" aria-labelledby={`${g.level}-title`}>
+              <h2 id={`${g.level}-title`} className="shelf-title">
+                {levelName(g.level)}
               </h2>
-              <div className="kids-levels">
-                {kids.map((g) => (
-                  <section key={g.level} className="kids-level" aria-labelledby={`${g.level}-title`}>
-                    <h3 id={`${g.level}-title`} className="kids-level-title">
-                      {levelName(g.level)}
-                    </h3>
-                    <div className="kids-books">
-                      {g.books.map((b) => (
-                        <BookCard key={b.id} book={b} media={media.get(b.id) ?? null} name={PART_NAME[b.part]} />
-                      ))}
-                    </div>
-                  </section>
+              <div className="kids-books">
+                {g.books.map((b) => (
+                  <BookCard key={b.id} book={b} media={media.get(b.id) ?? null} name={PART_NAME[b.part]} />
                 ))}
               </div>
             </section>
-          )}
-        </>
+          ))}
+        </div>
       )}
 
       {soon.length > 0 && (

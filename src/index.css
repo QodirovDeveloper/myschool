@@ -207,7 +207,12 @@ p { margin: 0; }
 .page-nav, .unit-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 1.25rem; }
 .nav-end { margin-left: auto; }
 
-/* ---------- Start page ---------- */
+/* ---------- Start pages: Headway (/) and Kids (/kids) ---------- */
+/* The switch between them, at the top of both */
+.library-tabs { display: inline-flex; gap: 0.25rem; margin-bottom: 1rem; padding: 0.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
+.library-tab { display: inline-flex; align-items: center; justify-content: center; min-width: 116px; min-height: 42px; padding: 0 1.25rem; font-size: 0.94rem; font-weight: 750; color: var(--text); text-decoration: none; border-radius: 999px; }
+.library-tab:hover { background: var(--surface-2); }
+.library-tab.is-active { color: #fff; background: var(--brand); }
 .hero { padding: 0.5rem 0 0; }
 .hero-title { margin: 0.4rem 0 0; font-family: var(--font-display); font-size: clamp(2.2rem, 1.4rem + 2vw, 3.4rem); font-weight: 900; line-height: 0.95; letter-spacing: -0.045em; }
 .hero-title span { display: block; margin-top: 0.12em; font-size: 0.58em; font-weight: 800; letter-spacing: -0.035em; color: rgba(26, 29, 41, 0.68); }
@@ -216,14 +221,13 @@ p { margin: 0; }
 /* Shelves: Student's Books, Workbooks, Coming soon */
 .shelf-title { display: flex; align-items: center; gap: 0.65rem; margin: 1.5rem 0 0.85rem; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.015em; }
 .shelf-title::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.shelf-sub { font-size: 0.86rem; font-weight: 650; letter-spacing: 0; color: var(--muted); }
-/* Kids: a group per level (Class Book, Workbook, Teacher's Book), two groups in a row from
-   1000 px, so the covers are as big as on the shelves above */
-.kids-levels { display: grid; gap: 1.5rem 1.25rem; }
+/* Kids page: a shelf per level (Class Book, Workbook, Teacher's Book), two in a row from
+   1000 px, so the covers are as big as on the Headway shelves */
+.kids-levels { display: grid; gap: 1.75rem 1.25rem; margin-top: 1.5rem; }
 @media (min-width: 1000px) {
   .kids-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.kids-level-title { display: inline-flex; align-items: center; margin: 0 0 0.6rem; padding: 0.15rem 0.7rem; font-family: var(--font); font-size: 0.86rem; font-weight: 800; color: #9a4a00; background: #fff1de; border-radius: 999px; }
+.kids-level .shelf-title { margin-top: 0; }
 .kids-books { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1rem; }
 @media (min-width: 620px) {
   .kids-books { grid-template-columns: repeat(3, minmax(0, 1fr)); }

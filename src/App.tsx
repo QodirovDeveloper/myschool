@@ -5,10 +5,10 @@ import { queryClient } from "./api/queries";
 import { RequireAuth } from "./auth/RequireAuth";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Layout } from "./Layout";
-import { BooksPage } from "./pages/BooksPage";
+import { BooksPage, KidsPage } from "./pages/BooksPage";
 import { LoginPage } from "./pages/LoginPage";
 
-// Only the login and books pages are in the first download (slow e-board PCs and internet).
+// Only the login and books pages (Headway and Kids) are in the first download (slow e-board PCs and internet).
 // Every other page is its own chunk; Layout prefetches the likely next ones when the PC is idle.
 const UnitsPage = lazy(() => import("./pages/UnitsPage").then((m) => ({ default: m.UnitsPage })));
 const UnitPage = lazy(() => import("./pages/UnitPage").then((m) => ({ default: m.UnitPage })));
@@ -33,6 +33,7 @@ export function App() {
               }
             >
               <Route index element={<BooksPage />} />
+              <Route path="kids" element={<KidsPage />} />
               <Route path="books/:bookId" element={<UnitsPage />} />
               <Route path="books/:bookId/read" element={<BookReaderPage />} />
               <Route path="books/:bookId/units/:unit" element={<UnitPage />} />
