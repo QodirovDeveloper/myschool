@@ -39,6 +39,10 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   `UnitAnswersPage` (`/books/:bookId/units/:unit/answers`), `AdminsPage` (`/admin/admins`, superadmin),
   `TeachersPage` (`/admin/teachers`: the superadmin's "Teachers" = all, `?by=<account id>|none`; an
   admin's "My teachers" = only theirs), `ProfilePage` (`/profile`, everyone). UI text is English.
+- `src/kids/sections.ts`: every Kids book's parts (Starter, units, Fluency Time, Review, Culture …) as
+  [first PDF index, label], read by eye from the books' section banners and Workbook contents on
+  2026-12-25 (the API has no Kids units); `kidsSections(bookId)`, `sectionHeading`. `src/kids/KidsBookHome.tsx`:
+  a Kids book's home (rendered by `UnitsPage`).
 - `src/admin/accounts.tsx`: the admin pages' shared parts: `ForRoles` guard, account row + editor,
   "add" form, list states, `useNotice` (the done message at the bottom of the screen).
 - No lesson plans: the user removed them (the API's `/courses/{level}/lessons` is not used).
@@ -60,7 +64,7 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   Track/video queries: 60 min stale, 90 min gc.
 - `src/format.ts`: `levelName` ("beginner-plus" → "Beginner+", "kids-3" → "Kids 3"), `PART_NAME`,
   `seriesName` ("Headway 5th edition", "Family and Friends 2nd edition", "MySchool"), `coverBrand`,
-  `bookPath` (books without units open straight in the reader), `unitGradient` (each unit's colour in the
+  `bookPath` (Reading books open straight in the reader; Kids books and books with units their home), `unitGradient` (each unit's colour in the
   reader and player, from headway-4th), `unitTitle` (empty title → "Unit N"), `unitHeading` (a Kids
   unit by its title alone), `ROLE_NAME`, `dateText` ("17 Dec 2026" on every PC).
 - Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp`, made from the
@@ -89,19 +93,23 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
     `?index=1`); "Coming soon" only for reading covers the API has no book for.
   - Kids (`KidsPage`): hero "Kids · Family and Friends 1 to 5", then a shelf per level (Kids 1 … Kids 5)
     with its Class Book, Workbook and Teacher's Book, named by the part; three cover slots a level, two
-    levels in a row from 1000 px, so the covers match the Headway shelves. Kids books without units
-    open in the reader; kids-5-cb (one unit, its class audio) opens its book page. A Kids book's back
-    links ("Kids books" on its page, the reader's back) lead to `/kids`.
+    levels in a row from 1000 px, so the covers match the Headway shelves; under a cover: the part's
+    name and "15 units" (from `src/kids/sections.ts`). Every Kids book opens its home.
 - Book home (`UnitsPage`): one book only (Student's Book and Workbook are separate books, no tabs):
   compact header (tilted cover, stats, "Read the book"; on phones a small cover beside the title),
   unit cards (tile left, title, tracks / videos / pages; no listened progress, no second link: the
   whole card opens the reader at the unit, or the unit page when the book can't be read). Reading
-  books (no units): header and "Read the book" only. Workbooks: "Answer key pages" stat. Kids
-  (kids-5-cb): kicker "Family and Friends 2nd edition", tracks stat only, "Audio" with a "Class audio"
-  card (headphones tile) that opens its track list; "Read the book" = `?unit=1&index=1` (no unit pages).
-- Unit page: Workbooks get "Answers" (mint) next to "Open book": the `AnswerKeySheet`. Kids: the
-  unit's title as the heading ("Class audio"), "Back to the book", only the tracks, in columns
-  (`TrackList columns`: 5 at 1280 px, 1 on a phone).
+  books (no units): header and "Read the book" only. Workbooks: "Answer key pages" stat.
+- Kids book home (`KidsBookHome`; the user asked on 2026-12-25 for units, "simple and clear"): "Kids
+  books" back, the same header ("Family and Friends 2nd edition · Class Book", "Kids 3", "15 units",
+  kids-5-cb also "117 tracks" and "All audio"), "Read the book" (`?index=1`); "Units": the Starter and
+  every unit as a card (tile in the unit's colour, `unitGradient`; the Starter's a book icon), "Unit 3 ·
+  pp. 20–25 · 🎧 8"; "More in this book": the other parts as small links with their pages. A card or
+  link opens the reader at that part (`?section=unit-3`).
+- Unit page: Workbooks get "Answers" (mint) next to "Open book": the `AnswerKeySheet`. Kids (kids-5-cb's
+  "Class audio", via "All audio"): the title as the heading, "Back to the book", only the tracks, in
+  columns (`TrackList columns`: 5 at 1280 px, 1 on a phone), under a heading per part of the book (from
+  the page each track's label is printed on).
 - Admin pages (`AdminsPage`, `TeachersPage`): a card per account (initials, name + username,
   Active / Blocked, "Added 17 Dec 2026", one own cell, Edit); from 900 px the cells line up in fixed
   columns. Edit opens the editor in the card: name, new password, Block / Unblock (at once), Make admin
@@ -121,10 +129,13 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   SB the API starts one page after the opener (reported in docs/BACKEND_TASKS.uz.md §12; Advanced and
   all Workbooks match). Without API ranges: opener, else first exercise page, else first audio label.
   A page outside every unit opens the run of such pages around it (the Answer key, audioscripts);
-  Reading books show all pages, labelled by their order ("p. 5" = 5th image: `page` is null). A book
-  whose only unit has no pages (kids-5-cb) shows all pages with that unit's tracks as chips; the header
-  then shows the unit's title and a headphones tile. Kids pages print numbers the API could not always
-  read (`page: null` → "—"); the header's "/ N" appears only when the last page has a number.
+  Reading books show all pages, labelled by their order ("p. 5" = 5th image: `page` is null). Kids
+  books: one part at a time (`?section=`, from `src/kids/sections.ts`; the API's units are not used),
+  the header "Unit 3 · My things" with the unit's number in its colour, the chips = the tracks printed
+  on the part's pages (kids-5-cb), previous / next part cards, Unit list → the book's home; the cover
+  and contents (before the first part) open as a run like the back of a Headway book. Kids pages print
+  numbers the API could not always read (`page: null` → "—"); the header's "/ N" appears only when the
+  last page has a number.
   Only the page on screen ±2 has an image.
   Header, page marks and player copy headway-4th (the user asked for it on 2026-12-22; the earlier
   margin rails and "nothing drawn over the print" are gone), in our colours, without its glass,
@@ -174,6 +185,13 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   a printed 1.7 read as 1.8); detect.js applies them when it saves, and
   `node tools/hotspots/apply-fixes.mjs` applies them to the current files. Saving rewrites a whole
   file: after saving a Student's Book run videos.js again.
+- Kids audio labels (the API places none): `public/hotspots/kids-5-cb.json`, all 117 tracks on their pages
+  (a red disc and the number, "02" … "117", printed in track order), every one checked by eye on
+  2026-12-25. Made with `tools/hotspots/kids.js` for the next Kids books with audio: logged-in tab
+  `tool = await import("/tools/hotspots/kids.js"); await tool.prepare((await import("/src/api/client.ts")).api, "kids-4-cb")`,
+  then `await tool.scan()` (~1 min), `await tool.sheet(0)`, `sheet(32)` … to check the crops by eye,
+  and `await tool.save({ drop: [<# of each false positive>] })`, which numbers the rest 1, 2, 3 … and
+  refuses unless there is one label per track. The dev save (`plugin.js`) takes Kids ids too.
 - Video icon positions and unit openers (Student's Books): `videos: { <index>: [[kind, unit, x, y, w, h]] }`
   and `units: { <unit>: [opener index, printed page] }` in the same files, made by
   `tools/hotspots/videos.js` (finds the two printed icons by shape, any level colour; openers in page
@@ -200,7 +218,8 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `docs/FRONTEND_GUIDE.uz.md`: full API guide (endpoints, JSON shapes, auth code, admin). Read before writing API code.
 - `docs/online_kitob_platformasi_reja.txt`: product plan.
 - `docs/BACKEND_TASKS.uz.md`: what we asked the backend for (book pages endpoint, data fixes, CORS, deploy;
-  §12: our answer to FRONTEND_TASKS_2/3 and the Student's Book unit start error).
+  §12: our answer to FRONTEND_TASKS_2/3 and the Student's Book unit start error; §13: Kids audio for the
+  other books, Kids units and page `tracks`).
 - `docs/FRONTEND_TASKS.uz.md`: the backend's answer and rules for us (size budget, pages, cache, data notes).
 - `docs/FRONTEND_TASKS_2.uz.md` (2026-12-21): page `tracks` / `exercises`, unit `pages`, `has_note`,
   Reading books (`rb`), Workbook `answer_pages`. `docs/FRONTEND_TASKS_3.uz.md` (2026-12-22): the urgent

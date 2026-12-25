@@ -222,3 +222,27 @@ tanlang, aniqlab bo'lmasa joylashtirmang.
 
 **Yangilangan FRONTEND_GUIDE.uz.md bizga kelmadi:** qo'limizdagisi 20-dekabrdagi versiya. Yangi
 maydonlar FRONTEND_TASKS_2 dagi misollar bo'yicha qilindi; yangi versiyani yuboring.
+
+## 13. Kids kitoblari: audio va unitlar (2026-12-25)
+
+FRONTEND_TASKS_5 bo'yicha Kids qo'shildi: alohida `/kids` sahifasi, 12 ta kitob, darajalar bo'yicha.
+
+**Audio faqat bitta kitobda.** Serverda audio faqat `kids-5-cb` da (117 trek, bitta "Class audio"
+unitida). Qolgan 11 ta kitobda (`kids-1-cb` … `kids-4-tb`, `kids-5-wb`) `units_count: 0`, audio yo'q.
+**So'rov:** Class Book'lar (`kids-1-cb` … `kids-4-cb`) va audiosi bor Workbook'lar uchun audioni
+yuklang (`kids-5-cb` dagi shaklda bo'lsa ham ishlaydi).
+
+**Unitlar yo'q.** Kids kitoblarida API unit bermaydi, shuning uchun frontend unitlarni kitobning
+o'zidan oldi: har bir bo'lim sarlavhasini (Starter, Unit 1 … 15, Fluency Time, Review, Extensive
+reading, Culture …) va Workbook'lardagi Contents betini ko'z bilan tekshirib, boshlanish betini
+yozdi (`src/kids/sections.ts`). Kitob sahifasida unitlar kartochka bo'lib turadi, o'quvchida bitta
+unit ochiladi. **So'rov:** Kids kitoblariga Headway'dagidek unitlar qo'shing: `number`, `title`,
+`pages` (bosma betlar), unitga tegishli treklar (`tracks`). Shunda frontend API'dagini oladi.
+Diqqat: ba'zi kitoblar American English nashri (masalan `kids-2-wb` 4-unit "Do you have a
+milkshake?", `kids-2-cb` da esa "Have you got a milkshake?"), nomlarni kitobdagidek bering.
+
+**Treklar betda joylashtirilmagan.** `kids-5-cb` betlarida `tracks: []`. Frontend 117 ta trek
+belgisining (qizil disk va raqam) joyini bet rasmlaridan o'zi topdi va hammasini ko'z bilan
+tekshirdi (`public/hotspots/kids-5-cb.json`). **So'rov:** Headway'dagidek betdagi `tracks`
+koordinatalarini Kids kitoblari uchun ham bering; trek `unit` maydoni unitni to'g'ri ko'rsatsin
+(hozir hammasi `1`).

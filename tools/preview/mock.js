@@ -47,6 +47,10 @@ books.push(
   })),
 );
 const isKids = (id) => id.startsWith("kids-");
+const KIDS_PAGES = {
+  "kids-1-cb": 130, "kids-1-wb": 138, "kids-2-cb": 130, "kids-2-wb": 137, "kids-3-cb": 138, "kids-3-wb": 138,
+  "kids-3-tb": 169, "kids-4-cb": 128, "kids-4-wb": 138, "kids-4-tb": 169, "kids-5-cb": 138, "kids-5-wb": 138,
+};
 const KIDS_AUDIO = Array.from({ length: 117 }, (_, k) => ({ id: String(k + 1), title: k % 4 === 0 ? `Lesson ${Math.floor(k / 4) + 1} song` : "", duration_sec: 35 + ((k * 37) % 150) }));
 const readingPages = (id) => READING.find(([l]) => `${l}-rb` === id)?.[1];
 // Workbooks: the Answer key at the back (after unit 14's pages), two units a page, each unit's
@@ -129,9 +133,10 @@ const pageImage = (label) =>
 
 function bookPages(id) {
   if (isKids(id)) {
-    // Printed numbers read on most pages; covers and a few pages without one (page: null).
-    return Array.from({ length: 96 }, (_, i) => {
-      const page = i < 2 || i % 11 === 7 ? null : i - 1;
+    // As many pages as the real book (src/kids/sections.ts points at them); printed numbers on
+    // all but the cover.
+    return Array.from({ length: KIDS_PAGES[id] ?? 130 }, (_, i) => {
+      const page = i === 0 ? null : i;
       return { index: i + 1, page, width: 1600, height: 2017, image_url: pageImage(page === null ? `K${i + 1}` : page), tracks: [], exercises: [] };
     });
   }

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useBooks, useUnit } from "../api/queries";
 import { hasKey, isKids } from "../api/types";
 import { levelName } from "../format";
+import { kidsSections, sectionHeading } from "../kids/sections";
 import { useHotspots } from "../lib/hotspots";
 import { AnswerKeySheet } from "../unit/AnswerKeySheet";
 import { Materials } from "../unit/Materials";
@@ -36,6 +37,19 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
   const readerPath = `${unitsPath}/read?unit=${number}&${firstPage ? `page=${firstPage}` : "index=1"}`;
   // Workbooks: the answers are the Answer key pages at the back of the book.
   const keyPages = unit?.answer_pages ?? null;
+  // Kids audio: the tracks under the part of the book their label is printed in (Unit 1, Unit 2 …).
+  const groups = useMemo(() => {
+    const parts = kidsSections(bookId);
+    if (!kids || !parts || !unit || !hotspots) return undefined;
+    const pageOf = new Map<string, number>();
+    for (const [index, spots] of Object.entries(hotspots.pages)) for (const [id] of spots) pageOf.set(id, Number(index));
+    const out = parts
+      .map((p) => ({ title: sectionHeading(p), tracks: unit.tracks.filter((t) => { const i = pageOf.get(t.id); return i !== undefined && i >= p.from && i <= p.to; }) }))
+      .filter((g) => g.tracks.length > 0);
+    const placed = new Set(out.flatMap((g) => g.tracks.map((t) => t.id)));
+    const rest = unit.tracks.filter((t) => !placed.has(t.id));
+    return rest.length ? [...out, { title: "More tracks", tracks: rest }] : out;
+  }, [bookId, kids, unit, hotspots]);
 
   return (
     <>
@@ -106,6 +120,7 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
           readerUnit={book?.pages_available ? number : undefined}
           unit={number}
           audioOnly={kids}
+          groups={groups}
           playerSubtitle={book ? `${levelName(book.level)} · ${kids ? unit.title || "Audio" : `Unit ${number}`}` : undefined}
           allAnswersPath={
             (book?.answers_available ?? true) && unit.sections.some((s) => s.exercises.some(hasKey))

@@ -228,6 +228,12 @@ p { margin: 0; }
   .kids-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .kids-level .shelf-title { margin-top: 0; }
+/* Kids book home: the parts that are not units (Fluency Time, Review, Culture …) as small links */
+.extra-links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.extra-link { display: grid; align-content: center; gap: 0.1rem; min-height: 46px; padding: 0.45rem 0.9rem; color: inherit; text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+.extra-link:hover { border-color: var(--brand); }
+.extra-link strong { font-size: 0.92rem; line-height: 1.25; }
+.extra-link > span { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1em; font-size: 0.78rem; }
 .kids-books { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1rem; }
 @media (min-width: 620px) {
   .kids-books { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -312,7 +318,7 @@ p { margin: 0; }
   .book-hero-text { display: contents; }
   .book-hero-kicker { align-self: end; }
   .hero-title-book { grid-column: 2; align-self: start; font-size: 1.9rem; }
-  .book-hero .stats, .book-hero-text > .btn { grid-column: 1 / -1; }
+  .book-hero .stats, .book-hero-text > .btn, .book-hero-text > .row-actions { grid-column: 1 / -1; }
   .book-hero-text > .btn { justify-self: start; }
 }
 
@@ -343,6 +349,8 @@ p { margin: 0; }
 .unit-section h3 { margin: 0 0 0.55rem; font-family: var(--font); font-size: 0.74rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .exercise-list, .media-list, .answers { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .media-columns { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+/* Kids audio: one block of tracks per part of the book */
+.audio-group + .audio-group { margin-top: 0.5rem; }
 .exercise { padding: 0.35rem 0.5rem 0.35rem 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; }
 .exercise-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; min-height: 50px; }
 .exercise-name { font-weight: 750; }

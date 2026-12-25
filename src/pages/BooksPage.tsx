@@ -4,6 +4,7 @@ import { unitsQuery, useBooks } from "../api/queries";
 import { type Book, isKids, KIDS_LEVELS, LEVELS } from "../api/types";
 import { coverUrl, readingCoverUrl } from "../covers";
 import { bookPath, levelName, PART_NAME } from "../format";
+import { kidsSections } from "../kids/sections";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 
@@ -175,8 +176,9 @@ const KIDS_PARTS: Book["part"][] = ["cb", "wb", "tb"];
 /** A cover and its name (the level; the part in a Kids level group), units, audio and video. */
 function BookCard({ book, media, name }: { book: Book; media: Media | null; name?: string }) {
   const reading = book.units_count === 0;
-  // A Kids book's only "unit" is its class audio: no unit count for it.
-  const kids = isKids(book.level);
+  // Kids books: their units come from the books themselves (src/kids/sections.ts), not the API.
+  const kidsUnits = isKids(book.level) ? (kidsSections(book.id)?.filter((s) => s.kind === "unit").length ?? 0) : null;
+  const unitsText = kidsUnits !== null ? (kidsUnits ? `${kidsUnits} units` : "Pages to read") : reading ? "Pages to read" : `${book.units_count} units`;
   return (
     <Link className="level-card" to={bookPath(book)}>
       <span className="level-frame">
@@ -184,11 +186,9 @@ function BookCard({ book, media, name }: { book: Book; media: Media | null; name
       </span>
       <span className="level-card-text">
         <strong className="level-card-name">{name ?? levelName(book.level)}</strong>
-        {(reading || !kids) && (
-          <span className="level-card-meta">
-            <span>{reading ? "Pages to read" : `${book.units_count} units`}</span>
-          </span>
-        )}
+        <span className="level-card-meta">
+          <span>{unitsText}</span>
+        </span>
         {media && !reading && (
           <span className="level-card-meta">
             {media.tracks > 0 ? (

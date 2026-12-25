@@ -25,8 +25,12 @@ export const seriesName = (b: Book): string =>
 export const coverBrand = (level: Level, part: Book["part"]): string =>
   part === "rb" ? "My Reading Book" : isKids(level) ? "Family and Friends" : "Headway";
 
-/** A book with units opens its unit list; a Reading book (pages only) opens straight in the reader. */
-export const bookPath = (b: Book): string => (b.units_count > 0 ? `/books/${b.id}` : `/books/${b.id}/read?index=1`);
+/**
+ * A book with units opens its unit list, and so does a Kids book (its parts come from
+ * src/kids/sections.ts); a Reading book (pages only) opens straight in the reader.
+ */
+export const bookPath = (b: Book): string =>
+  b.units_count > 0 || isKids(b.level) ? `/books/${b.id}` : `/books/${b.id}/read?index=1`;
 
 // Each unit's colour in the reader (unit tile, player), like headway-4th: Tailwind's 500/400
 // gradient stops; pages outside the units are slate.

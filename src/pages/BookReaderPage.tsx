@@ -3,11 +3,12 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
 import { pagesQuery, trackQuery, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
-import { type BookPage, type ExerciseSummary, hasKey, isKids, type Section, type UnitDetail, type VideoSummary } from "../api/types";
+import { type BookPage, type ExerciseSummary, hasKey, type Section, type UnitDetail, type VideoSummary } from "../api/types";
 import { signOut } from "../auth/session";
 import { duration, levelName, PART_NAME, unitGradient } from "../format";
 import { type Hotspot, trackSpots, type VideoSpot, unitOpeners, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
 import { useListened } from "../lib/listened";
+import { type KidsSection, kidsSections, sectionHeading } from "../kids/sections";
 import { buildPageIndex } from "../lib/pageIndex";
 import { indexByPrinted, outsideUnits, rangesFromApi, rangesFromStarts, type UnitRanges, unitAt, unitsAround, withOpeners } from "../lib/unitRanges";
 import { AnswerKeySheet } from "../unit/AnswerKeySheet";
@@ -41,8 +42,9 @@ export function BookReaderPage() {
   const { bookId = "" } = useParams();
   const [params] = useSearchParams();
   const book = useBooks().data?.find((b) => b.id === bookId);
-  // Kids books: a unit is an audio collection ("Class audio"), named by its title alone.
-  const kids = book ? isKids(book.level) : false;
+  // Kids books: their parts (Starter, units, Fluency Time …) come from the books themselves
+  // (the API has none): one part at a time, like a Headway unit (?section=unit-3).
+  const sections = useMemo(() => kidsSections(bookId), [bookId]);
   const pagesQ = useQuery(pagesQuery(bookId));
   const unitsQ = useUnits(bookId);
   const hotspotsQ = useHotspots(bookId);
@@ -97,7 +99,11 @@ export function BookReaderPage() {
     return rangesFromStarts(starts, lastIndex, lastVideoPage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromApi, hotspotsQ.isPending, hotspots, pages, byPrinted, loadedKey, lastIndex, lastVideoPage]);
-  const ranges = fromApi ? apiRanges : fallbackRanges;
+  const sectionRanges = useMemo(
+    () => (sections ? new Map(sections.map((x, k) => [k + 1, [x.from, x.to] as [number, number]])) : null),
+    [sections],
+  );
+  const ranges = sectionRanges ?? (fromApi ? apiRanges : fallbackRanges);
   // The openers file can move unit starts: wait for it too (a small static file).
   const rangesReady = !unitsQ.isPending && !hotspotsQ.isPending;
 
@@ -105,16 +111,22 @@ export function BookReaderPage() {
   const wantIndex = Number(params.get("index")) || null;
   const wantPage = Number(params.get("page")) || null;
   const requestedIndex = wantIndex ?? (wantPage ? byPrinted.get(wantPage) : undefined) ?? null;
-  // A book whose units have no pages at all and only one unit (kids-5-cb): that unit, over every page.
+  // Kids: ?section=, else the part holding the requested page (the API's units are not used).
+  const sectionNo = sections
+    ? sections.findIndex((x) => x.key === params.get("section")) + 1 || (requestedIndex ? unitAt(ranges, requestedIndex) : null)
+    : null;
+  const section: KidsSection | null = sections && sectionNo ? sections[sectionNo - 1] : null;
+  // A book whose units have no pages at all and only one unit: that unit, over every page.
   const onlyUnit = ranges.size === 0 && units.length === 1 ? units[0].number : null;
-  const unit = Number(params.get("unit")) || (requestedIndex ? unitAt(ranges, requestedIndex) : null) || onlyUnit;
+  const unit = sections ? null : Number(params.get("unit")) || (requestedIndex ? unitAt(ranges, requestedIndex) : null) || onlyUnit;
+  const rangeKey = sectionNo ?? unit; // the open part's key in `ranges`
 
   const range = useMemo<[number, number] | null>(() => {
     if (pages.length === 0) return null;
-    if (unit) return ranges.get(unit) ?? null;
+    if (rangeKey) return ranges.get(rangeKey) ?? null;
     if (requestedIndex && ranges.size > 0) return outsideUnits(ranges, requestedIndex, firstIndex, lastIndex);
     return null;
-  }, [unit, ranges, pages, requestedIndex, firstIndex, lastIndex]);
+  }, [rangeKey, ranges, pages, requestedIndex, firstIndex, lastIndex]);
   const shown = useMemo(() => (range ? pages.filter((p) => p.index >= range[0] && p.index <= range[1]) : pages), [range, pages]);
 
   const unitInfo = units.find((u) => u.number === unit);
@@ -191,7 +203,7 @@ export function BookReaderPage() {
 
   // Open at the requested page (or the top of the run of pages) once the frames exist.
   useLayoutEffect(() => {
-    const key = `${bookId}/${unit}/${shown[0]?.index}/${shown.length}/${requestedIndex}`;
+    const key = `${bookId}/${rangeKey}/${shown[0]?.index}/${shown.length}/${requestedIndex}`;
     if (!rangesReady || shown.length === 0 || scrolledFor.current === key) return;
     scrolledFor.current = key;
     quietUntil.current = Date.now() + 1200;
@@ -199,7 +211,7 @@ export function BookReaderPage() {
     setCurrent(i);
     if (i > 0) document.getElementById(`pg-${shown[i].index}`)?.scrollIntoView({ block: "start" });
     else window.scrollTo({ top: 0 });
-  }, [bookId, unit, shown, requestedIndex, rangesReady]);
+  }, [bookId, rangeKey, shown, requestedIndex, rangesReady]);
 
   // Which page is in the middle of the screen.
   useEffect(() => {
@@ -252,13 +264,21 @@ export function BookReaderPage() {
     document.querySelector(`[data-track="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
   }
 
-  const tracks = unitDetail?.tracks ?? [];
+  // Kids: the tracks printed on this part's pages (their labels: src/lib/hotspots.ts).
+  const sectionTracks = useMemo(() => {
+    if (!sections) return [];
+    const ids = new Set(shown.flatMap((p) => (spots.get(p.index) ?? []).map(([id]) => id)));
+    return [...ids].map((id) => ({ id, title: "", duration_sec: null }));
+  }, [sections, shown, spots]);
+  const tracks = sections ? sectionTracks : (unitDetail?.tracks ?? []);
   // The playing track's unit, for the player's colour and second line: from the track itself
   // (Kids track ids are "57", not "unit.track": FRONTEND_TASKS_5 §3), else from a Headway id
   // while it loads (the same query as the player's, so no second request).
   const playing = useQuery({ ...trackQuery(bookId, trackId ?? ""), enabled: trackId !== null }).data;
-  const playUnit = playing?.unit ?? (trackId?.includes(".") ? Number(trackId.split(".")[0]) || null : unit);
-  const playUnitTitle = units.find((u) => u.number === playUnit)?.title ?? "";
+  const playUnit = sections
+    ? (section?.number ?? null)
+    : (playing?.unit ?? (trackId?.includes(".") ? Number(trackId.split(".")[0]) || null : unit));
+  const partName = section ? (section.kind === "unit" ? `Unit ${section.number}` : section.kind === "starter" ? "Starter" : section.title) : null;
   const videos = unit ? (unitDetail?.videos ?? []) : [];
   // Videos whose printed icon was found get a button on the page (tools/hotspots/videos.js);
   // the others get a card above the unit's first page.
@@ -300,26 +320,31 @@ export function BookReaderPage() {
         <div className="reader-head-row">
           <Link
             className="head-btn"
-            to={noUnits ? (kids ? "/kids" : "/") : `/books/${bookId}`}
-            aria-label={noUnits ? "All books" : "Back to the book"}
+            to={noUnits && !sections ? "/" : `/books/${bookId}`}
+            aria-label={noUnits && !sections ? "All books" : "Back to the book"}
           >
             <Icon name="arrowLeft" size={18} />
           </Link>
-          <span className="unit-badge" style={{ background: unitGradient(unit) }}>
-            {kids && unit ? <Icon name="headphones" size={16} /> : (unit ?? <Icon name="book" size={16} />)}
+          <span className="unit-badge" style={{ background: unitGradient(sections ? (section?.number ?? null) : unit) }}>
+            {(sections ? section?.number : unit) ?? <Icon name="book" size={16} />}
           </span>
           <div className="reader-head-text">
             <strong>
-              {unit ? (
+              {section ? (
+                section.kind === "extra" ? (
+                  section.title
+                ) : (
+                  <>
+                    <span className="muted">{partName} · </span>
+                    {section.title}
+                  </>
+                )
+              ) : unit ? (
                 unitInfo?.title ? (
-                  kids ? (
-                    unitInfo.title
-                  ) : (
-                    <>
-                      <span className="muted">Unit {unit} · </span>
-                      {unitInfo.title}
-                    </>
-                  )
+                  <>
+                    <span className="muted">Unit {unit} · </span>
+                    {unitInfo.title}
+                  </>
                 ) : (
                   `Unit ${unit}`
                 )
@@ -366,12 +391,12 @@ export function BookReaderPage() {
               </button>
             )}
             {/* The way to the unit page (the book page's cards open the reader). */}
-            {unit !== null && (
+            {(unit !== null || sections) && (
               <Link
                 className="head-btn"
-                to={`/books/${bookId}/units/${unit}`}
-                aria-label={kids ? "Audio list" : "Unit list"}
-                title={kids ? "The audio as a list" : "The unit's exercises and audio as a list"}
+                to={sections ? `/books/${bookId}` : `/books/${bookId}/units/${unit}`}
+                aria-label={sections ? "All units" : "Unit list"}
+                title={sections ? "All the units of this book" : "The unit's exercises and audio as a list"}
               >
                 <Icon name="layers" size={18} />
               </Link>
@@ -398,7 +423,7 @@ export function BookReaderPage() {
           </div>
         </div>
         {(videos.length > 0 || tracks.length > 0) && (
-          <ChipRow label={kids ? unitInfo?.title || "Audio" : `Unit ${unit} video and audio`}>
+          <ChipRow label={section ? `${sectionHeading(section)}: audio` : `Unit ${unit} video and audio`}>
             {videos.map((v) => (
               <button
                 key={`video-${v.id}`}
@@ -435,7 +460,7 @@ export function BookReaderPage() {
       {/* While the header is away: a small tab to bring it back */}
       {headHidden && currentPage && (
         <button type="button" className="reader-tab" onClick={showHead} aria-label="Show the header">
-          {unit && !kids ? `Unit ${unit} · ` : ""}
+          {partName ? `${partName} · ` : unit ? `Unit ${unit} · ` : ""}
           {pageLabel(currentPage)}
           <Icon name="chevronDown" size={14} />
         </button>
@@ -477,8 +502,8 @@ export function BookReaderPage() {
           ))}
           {(around.prev || around.next) && (
             <nav className="unit-nav-cards">
-              {around.prev ? <UnitNavCard bookId={bookId} unit={around.prev} dir="prev" /> : <span />}
-              {around.next ? <UnitNavCard bookId={bookId} unit={around.next} dir="next" /> : <span />}
+              {around.prev ? <UnitNavCard bookId={bookId} unit={around.prev} section={sections?.[around.prev - 1]} dir="prev" /> : <span />}
+              {around.next ? <UnitNavCard bookId={bookId} unit={around.next} section={sections?.[around.next - 1]} dir="next" /> : <span />}
             </nav>
           )}
         </main>
@@ -490,7 +515,7 @@ export function BookReaderPage() {
           bookId={bookId}
           trackId={trackId}
           unit={playUnit}
-          subtitle={book ? `${levelName(book.level)} · ${kids ? playUnitTitle || "Audio" : playUnit ? `Unit ${playUnit}` : "Audio"}` : undefined}
+          subtitle={book ? `${levelName(book.level)} · ${partName ?? (playUnit ? `Unit ${playUnit}` : "Audio")}` : undefined}
           width={Math.max(width + 2 * SIDE, 680)}
           onClose={() => setTrackId(null)}
         />
@@ -537,18 +562,26 @@ function UnitVideos({ videos, onPlay }: { videos: VideoSummary[]; onPlay: (v: Vi
   );
 }
 
-function UnitNavCard({ bookId, unit, dir }: { bookId: string; unit: number; dir: "prev" | "next" }) {
+/** The previous or next unit (a Kids book: its previous or next part) below the pages. */
+function UnitNavCard({ bookId, unit, section, dir }: { bookId: string; unit: number; section?: KidsSection; dir: "prev" | "next" }) {
   const info = useUnits(bookId).data?.find((u) => u.number === unit);
+  const to = section ? `/books/${bookId}/read?section=${section.key}` : `/books/${bookId}/read?unit=${unit}`;
   return (
-    <Link className={`unit-nav-card is-${dir}`} to={`/books/${bookId}/read?unit=${unit}`}>
+    <Link className={`unit-nav-card is-${dir}`} to={to}>
       <span className="unit-nav-kicker">
         {dir === "prev" && <Icon name="arrowLeft" size={16} />}
         {dir === "prev" ? "Previous" : "Next"}
         {dir === "next" && <Icon name="arrowRight" size={16} />}
       </span>
       <strong>
-        Unit {unit}
-        {info?.title ? ` · ${info.title}` : ""}
+        {section ? (
+          sectionHeading(section)
+        ) : (
+          <>
+            Unit {unit}
+            {info?.title ? ` · ${info.title}` : ""}
+          </>
+        )}
       </strong>
     </Link>
   );
