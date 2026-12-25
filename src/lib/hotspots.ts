@@ -70,6 +70,7 @@ export function unitStartsFromHotspots(h: BookHotspots): Map<number, number> {
   const first = new Map<number, number>();
   for (const [index, spots] of Object.entries(h.pages)) {
     for (const [track] of spots) {
+      if (!track.includes(".")) continue; // Kids ids ("57") say nothing about the unit
       const unit = Number(track.split(".")[0]);
       const i = Number(index);
       if (!first.has(unit) || i < first.get(unit)!) first.set(unit, i);

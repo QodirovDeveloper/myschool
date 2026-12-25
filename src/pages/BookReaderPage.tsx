@@ -2,8 +2,8 @@ import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo,
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
-import { pagesQuery, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
-import { type BookPage, type ExerciseSummary, hasKey, type Section, type UnitDetail, type VideoSummary } from "../api/types";
+import { pagesQuery, trackQuery, unitQuery, useBooks, useUnit, useUnits } from "../api/queries";
+import { type BookPage, type ExerciseSummary, hasKey, isKids, type Section, type UnitDetail, type VideoSummary } from "../api/types";
 import { signOut } from "../auth/session";
 import { duration, levelName, PART_NAME, unitGradient } from "../format";
 import { type Hotspot, trackSpots, type VideoSpot, unitOpeners, unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
@@ -29,19 +29,20 @@ type Sheet = { id: number; title: string };
 /** An exercise of the open unit, with the title of its answer key. */
 type KeyedExercise = { exercise: ExerciseSummary; sheet: Sheet };
 
-const unitOfTrack = (t: string) => Number(t.split(".")[0]) || null;
-
 /**
  * The book, one unit at a time, as a column of pages scrolled up and down (like headway-4th).
  * URL: /books/:bookId/read?unit=3 (&page=30 printed or &index=33). Unit pages come from the
  * API (`pages` of each unit). A page outside every unit (contents, audioscripts, Answer key)
  * opens with the run of such pages around it; books without units (Reading books) show all
- * their pages. ▶ and ✓ sit in the margin beside the printed track labels and exercise numbers.
+ * their pages, and so does a book whose one unit has no pages (kids-5-cb's "Class audio"), with
+ * that unit's tracks. ▶ and ✓ sit on the printed track labels and exercise numbers.
  */
 export function BookReaderPage() {
   const { bookId = "" } = useParams();
   const [params] = useSearchParams();
   const book = useBooks().data?.find((b) => b.id === bookId);
+  // Kids books: a unit is an audio collection ("Class audio"), named by its title alone.
+  const kids = book ? isKids(book.level) : false;
   const pagesQ = useQuery(pagesQuery(bookId));
   const unitsQ = useUnits(bookId);
   const hotspotsQ = useHotspots(bookId);
@@ -104,7 +105,9 @@ export function BookReaderPage() {
   const wantIndex = Number(params.get("index")) || null;
   const wantPage = Number(params.get("page")) || null;
   const requestedIndex = wantIndex ?? (wantPage ? byPrinted.get(wantPage) : undefined) ?? null;
-  const unit = Number(params.get("unit")) || (requestedIndex ? unitAt(ranges, requestedIndex) : null);
+  // A book whose units have no pages at all and only one unit (kids-5-cb): that unit, over every page.
+  const onlyUnit = ranges.size === 0 && units.length === 1 ? units[0].number : null;
+  const unit = Number(params.get("unit")) || (requestedIndex ? unitAt(ranges, requestedIndex) : null) || onlyUnit;
 
   const range = useMemo<[number, number] | null>(() => {
     if (pages.length === 0) return null;
@@ -250,6 +253,12 @@ export function BookReaderPage() {
   }
 
   const tracks = unitDetail?.tracks ?? [];
+  // The playing track's unit, for the player's colour and second line: from the track itself
+  // (Kids track ids are "57", not "unit.track": FRONTEND_TASKS_5 §3), else from a Headway id
+  // while it loads (the same query as the player's, so no second request).
+  const playing = useQuery({ ...trackQuery(bookId, trackId ?? ""), enabled: trackId !== null }).data;
+  const playUnit = playing?.unit ?? (trackId?.includes(".") ? Number(trackId.split(".")[0]) || null : unit);
+  const playUnitTitle = units.find((u) => u.number === playUnit)?.title ?? "";
   const videos = unit ? (unitDetail?.videos ?? []) : [];
   // Videos whose printed icon was found get a button on the page (tools/hotspots/videos.js);
   // the others get a card above the unit's first page.
@@ -293,16 +302,20 @@ export function BookReaderPage() {
             <Icon name="arrowLeft" size={18} />
           </Link>
           <span className="unit-badge" style={{ background: unitGradient(unit) }}>
-            {unit ?? <Icon name="book" size={16} />}
+            {kids && unit ? <Icon name="headphones" size={16} /> : (unit ?? <Icon name="book" size={16} />)}
           </span>
           <div className="reader-head-text">
             <strong>
               {unit ? (
                 unitInfo?.title ? (
-                  <>
-                    <span className="muted">Unit {unit} · </span>
-                    {unitInfo.title}
-                  </>
+                  kids ? (
+                    unitInfo.title
+                  ) : (
+                    <>
+                      <span className="muted">Unit {unit} · </span>
+                      {unitInfo.title}
+                    </>
+                  )
                 ) : (
                   `Unit ${unit}`
                 )
@@ -314,7 +327,11 @@ export function BookReaderPage() {
               {currentPage && (
                 <span>
                   {pageLabel(currentPage)}
-                  {shown.length > 1 && <span className="muted"> / {pageLabel(shown[shown.length - 1]).replace("p. ", "")}</span>}
+                  {/* The last page's number, when it has one (Kids books: not every page does). */}
+                  {shown.length > 1 && shown[shown.length - 1].page !== null && (
+                    <span className="muted"> / {shown[shown.length - 1].page}</span>
+                  )}
+                  {shown.length > 1 && !numbered && <span className="muted"> / {shown.length}</span>}
                 </span>
               )}
               {tracks.length > 0 && (
@@ -346,7 +363,12 @@ export function BookReaderPage() {
             )}
             {/* The way to the unit page (the book page's cards open the reader). */}
             {unit !== null && (
-              <Link className="head-btn" to={`/books/${bookId}/units/${unit}`} aria-label="Unit list" title="The unit's exercises and audio as a list">
+              <Link
+                className="head-btn"
+                to={`/books/${bookId}/units/${unit}`}
+                aria-label={kids ? "Audio list" : "Unit list"}
+                title={kids ? "The audio as a list" : "The unit's exercises and audio as a list"}
+              >
                 <Icon name="layers" size={18} />
               </Link>
             )}
@@ -372,7 +394,7 @@ export function BookReaderPage() {
           </div>
         </div>
         {(videos.length > 0 || tracks.length > 0) && (
-          <ChipRow label={`Unit ${unit} video and audio`}>
+          <ChipRow label={kids ? unitInfo?.title || "Audio" : `Unit ${unit} video and audio`}>
             {videos.map((v) => (
               <button
                 key={`video-${v.id}`}
@@ -409,7 +431,7 @@ export function BookReaderPage() {
       {/* While the header is away: a small tab to bring it back */}
       {headHidden && currentPage && (
         <button type="button" className="reader-tab" onClick={showHead} aria-label="Show the header">
-          {unit ? `Unit ${unit} · ` : ""}
+          {unit && !kids ? `Unit ${unit} · ` : ""}
           {pageLabel(currentPage)}
           <Icon name="chevronDown" size={14} />
         </button>
@@ -463,8 +485,8 @@ export function BookReaderPage() {
           key={trackId}
           bookId={bookId}
           trackId={trackId}
-          unit={unitOfTrack(trackId)}
-          subtitle={book ? `${levelName(book.level)} · Unit ${unitOfTrack(trackId)}` : undefined}
+          unit={playUnit}
+          subtitle={book ? `${levelName(book.level)} · ${kids ? playUnitTitle || "Audio" : playUnit ? `Unit ${playUnit}` : "Audio"}` : undefined}
           width={Math.max(width + 2 * SIDE, 680)}
           onClose={() => setTrackId(null)}
         />

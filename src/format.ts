@@ -1,10 +1,29 @@
-import type { Book, Level, Role } from "./api/types";
+import { type Book, isKids, type Level, type Role } from "./api/types";
 
-/** "pre-intermediate" → "Pre-Intermediate"; "beginner-plus" → "Beginner+" */
-export const levelName = (level: Level): string =>
-  level === "beginner-plus" ? "Beginner+" : level.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("-");
+/** "pre-intermediate" → "Pre-Intermediate"; "beginner-plus" → "Beginner+"; "kids-3" → "Kids 3" */
+export const levelName = (level: Level): string => {
+  if (level === "beginner-plus") return "Beginner+";
+  if (isKids(level)) return `Kids ${level.slice(5)}`;
+  return level.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join("-");
+};
 
-export const PART_NAME: Record<Book["part"], string> = { sb: "Student's Book", wb: "Workbook", rb: "My Reading Book" };
+export const PART_NAME: Record<Book["part"], string> = {
+  sb: "Student's Book",
+  wb: "Workbook",
+  rb: "My Reading Book",
+  cb: "Class Book",
+  tb: "Teacher's Book",
+};
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+
+/** The book's series: "Headway 5th edition", "Family and Friends 2nd edition" or "MySchool". */
+export const seriesName = (b: Book): string =>
+  b.part === "rb" ? "MySchool" : `${isKids(b.level) ? "Family and Friends" : "Headway"} ${ordinal(b.edition)} edition`;
+
+/** The name printed on a drawn cover. */
+export const coverBrand = (level: Level, part: Book["part"]): string =>
+  part === "rb" ? "My Reading Book" : isKids(level) ? "Family and Friends" : "Headway";
 
 /** A book with units opens its unit list; a Reading book (pages only) opens straight in the reader. */
 export const bookPath = (b: Book): string => (b.units_count > 0 ? `/books/${b.id}` : `/books/${b.id}/read?index=1`);
@@ -24,6 +43,13 @@ export const unitGradient = (unit: number | null): string => {
 
 /** Unit titles can be empty (Upper-Intermediate, Advanced). */
 export const unitTitle = (number: number, title: string): string => title || `Unit ${number}`;
+
+/**
+ * A unit as a heading: "Unit 3 · Daily life"; a Kids book's units are not lessons but audio
+ * collections ("Class audio"), shown by their title alone.
+ */
+export const unitHeading = (b: Book | undefined, number: number, title: string): string =>
+  b && isKids(b.level) && title ? title : title ? `Unit ${number} · ${title}` : `Unit ${number}`;
 
 export const ROLE_NAME: Record<Role, string> = { superadmin: "Superadmin", admin: "Admin", teacher: "Teacher" };
 

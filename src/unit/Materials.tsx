@@ -19,11 +19,30 @@ type Props = {
   /** The unit, for the player's colour and second line ("Elementary · Unit 1"). */
   unit: number;
   playerSubtitle?: string;
+  /** Kids audio ("Class audio", 117 tracks): only the tracks, in columns across the page. */
+  audioOnly?: boolean;
 };
 
 /** The unit page's exercises, videos, track list and its one audio player. */
-export function Materials({ bookId, sections, tracks, videos, answersAvailable, allAnswersPath, readerUnit, unit, playerSubtitle }: Props) {
+export function Materials(props: Props) {
+  const { bookId, sections, tracks, videos, answersAvailable, allAnswersPath, readerUnit, unit, playerSubtitle, audioOnly } = props;
   const [trackId, setTrackId] = useState<string | null>(null);
+  const player = trackId && (
+    <PlayerBar key={trackId} bookId={bookId} trackId={trackId} unit={unit} subtitle={playerSubtitle} onClose={() => setTrackId(null)} />
+  );
+
+  if (audioOnly) {
+    return (
+      <>
+        {tracks.length > 0 ? (
+          <TrackList tracks={tracks} currentId={trackId} onPlay={setTrackId} columns />
+        ) : (
+          <p className="muted">No audio yet.</p>
+        )}
+        {player}
+      </>
+    );
+  }
 
   return (
     <>
@@ -63,10 +82,7 @@ export function Materials({ bookId, sections, tracks, videos, answersAvailable, 
           </section>
         </aside>
       </div>
-
-      {trackId && (
-        <PlayerBar key={trackId} bookId={bookId} trackId={trackId} unit={unit} subtitle={playerSubtitle} onClose={() => setTrackId(null)} />
-      )}
+      {player}
     </>
   );
 }

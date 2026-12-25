@@ -3,9 +3,9 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { unitQuery, unitsQuery, useBooks } from "../api/queries";
-import type { PageRange, UnitDetail, UnitSummary } from "../api/types";
+import { isKids, type PageRange, type UnitDetail, type UnitSummary } from "../api/types";
 import { coverUrl } from "../covers";
-import { levelName, PART_NAME, unitTitle } from "../format";
+import { levelName, PART_NAME, seriesName, unitTitle } from "../format";
 import { unitStartsFromHotspots, useHotspots } from "../lib/hotspots";
 import { buildPageIndex } from "../lib/pageIndex";
 import { Cover } from "../ui/Cover";
@@ -13,12 +13,14 @@ import { Icon } from "../ui/Icon";
 
 /**
  * One book's home: cover, numbers and its units (Student's Book and Workbook are separate
- * books). Reading books have no units: only "Read the book".
+ * books). Reading books have no units: only "Read the book". A Kids book's units are its audio
+ * ("Class audio", tracks "1" … "117"): shown as Audio, without unit or answer numbers.
  */
 export function UnitsPage() {
   const { bookId = "" } = useParams();
   const book = useBooks().data?.find((b) => b.id === bookId);
   const noUnits = book?.units_count === 0;
+  const kids = book ? isKids(book.level) : false;
   const { data: units, error, isPending, refetch } = useQuery({ ...unitsQuery(bookId), enabled: !noUnits });
 
   // Each unit's printed pages come from the API. Without them, they are known only from the
@@ -56,9 +58,10 @@ export function UnitsPage() {
     return first ? [first, nextFirst ? nextFirst - 1 : null] : null;
   };
   const firstPage = units?.[0] ? pagesOf(units[0])?.[0] : undefined;
-  const readPath = noUnits
+  // A unit without known pages (kids-5-cb's class audio): the whole book from page 1, with its audio.
+  const readPath = noUnits || !units?.[0]
     ? `/books/${bookId}/read?index=1`
-    : `/books/${bookId}/read${firstPage ? `?unit=${units![0].number}&page=${firstPage}` : ""}`;
+    : `/books/${bookId}/read?unit=${units[0].number}&${firstPage ? `page=${firstPage}` : "index=1"}`;
 
   return (
     <>
@@ -78,15 +81,17 @@ export function UnitsPage() {
         <div className="book-hero-text">
           {book && (
             <p className="book-hero-kicker">
-              {book.part === "rb" ? "MySchool" : "Headway 5th edition"} · {PART_NAME[book.part]}
+              {seriesName(book)} · {PART_NAME[book.part]}
             </p>
           )}
           <h1 className="hero-title hero-title-book">{book ? levelName(book.level) : bookId}</h1>
           {book && !noUnits && (
             <div className="stats">
-              <span className="stat">
-                <Icon name="layers" size={18} /> <b>{book.units_count}</b> units
-              </span>
+              {!kids && (
+                <span className="stat">
+                  <Icon name="layers" size={18} /> <b>{book.units_count}</b> units
+                </span>
+              )}
               {tracks > 0 && (
                 <span className="stat">
                   <Icon name="headphones" size={18} /> <b>{tracks}</b> tracks
@@ -97,10 +102,12 @@ export function UnitsPage() {
                   <Icon name="film" size={18} /> <b>{videos}</b> videos
                 </span>
               )}
-              <span className={book.answers_available || answerKey ? "stat" : "stat stat-off"}>
-                <Icon name="check" size={18} />
-                {book.answers_available ? "Answer keys" : answerKey ? "Answer key pages" : "No answer keys yet"}
-              </span>
+              {!kids && (
+                <span className={book.answers_available || answerKey ? "stat" : "stat stat-off"}>
+                  <Icon name="check" size={18} />
+                  {book.answers_available ? "Answer keys" : answerKey ? "Answer key pages" : "No answer keys yet"}
+                </span>
+              )}
             </div>
           )}
           {book?.pages_available && (
@@ -114,7 +121,7 @@ export function UnitsPage() {
 
       {!noUnits && (
         <>
-          <h2 className="section-title">Units</h2>
+          <h2 className="section-title">{kids ? "Audio" : "Units"}</h2>
           {isPending && <p className="muted">Loading units…</p>}
           {error &&
             (error instanceof ApiError && error.status === 404 ? (
@@ -136,6 +143,7 @@ export function UnitsPage() {
                     key={u.number}
                     bookId={bookId}
                     unit={u}
+                    kids={kids}
                     pages={pages}
                     readable={(book?.pages_available ?? false) && Boolean(pages || hotStarts?.has(u.number))}
                   />
@@ -152,18 +160,20 @@ export function UnitsPage() {
 type UnitCardProps = {
   bookId: string;
   unit: UnitSummary;
+  /** A Kids book's audio collection: its title only, a headphones tile. */
+  kids: boolean;
   pages: PageRange | [number, number | null] | null;
   readable: boolean;
 };
 
 /** Tap the card to open the book at the unit (the unit's list when the book can't be read). */
-function UnitCard({ bookId, unit, pages, readable }: UnitCardProps) {
+function UnitCard({ bookId, unit, kids, pages, readable }: UnitCardProps) {
   const to = readable
     ? `/books/${bookId}/read?unit=${unit.number}${pages ? `&page=${pages[0]}` : ""}`
     : `/books/${bookId}/units/${unit.number}`;
   return (
     <Link className="unit-card" to={to}>
-      <span className="unit-tile">{unit.number}</span>
+      <span className="unit-tile">{kids ? <Icon name="headphones" size={22} /> : unit.number}</span>
       <span className="unit-card-text">
         <strong>{unitTitle(unit.number, unit.title)}</strong>
         <span className="unit-card-meta">

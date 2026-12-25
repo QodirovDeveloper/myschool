@@ -1,6 +1,7 @@
 // Design preview without a login: answers the app's API calls in this browser tab with made-up
 // data (books incl. Reading books, units with page ranges and Answer key pages, pages drawn as
-// SVG with label and exercise positions, tracks, a short canvas video, admins and teachers), so
+// SVG with label and exercise positions, tracks, a short canvas video, admins and teachers; Kids
+// books with kids-5-cb's 117-track "Class audio"), so
 // every page can be looked at and clicked through while nobody is signed in. Dev only; nothing
 // reaches the real API and nothing is saved. Never type a real password for a preview.
 //
@@ -35,6 +36,18 @@ const books = [
     answers_available: false, transcripts_available: false, pages_available: true,
   })),
 ];
+// Kids: Family and Friends 2nd edition, levels 1–5; Teacher's Books for 3 and 4. Pages only, except
+// kids-5-cb's one unit, its class audio (tracks "1" … "117", no unit part in the id).
+const KIDS = [1, 2, 3, 4, 5].flatMap((n) => [...["cb", "wb"], ...(n === 3 || n === 4 ? ["tb"] : [])].map((p) => [n, p]));
+books.push(
+  ...KIDS.map(([n, p]) => ({
+    id: `kids-${n}-${p}`, level: `kids-${n}`, part: p,
+    title: `Family and Friends ${n} ${{ cb: "Class Book", wb: "Workbook", tb: "Teacher's Book" }[p]}`,
+    edition: 2, units_count: n === 5 && p === "cb" ? 1 : 0, answers_available: false, transcripts_available: false, pages_available: true,
+  })),
+);
+const isKids = (id) => id.startsWith("kids-");
+const KIDS_AUDIO = Array.from({ length: 117 }, (_, k) => ({ id: String(k + 1), title: k % 4 === 0 ? `Lesson ${Math.floor(k / 4) + 1} song` : "", duration_sec: 35 + ((k * 37) % 150) }));
 const readingPages = (id) => READING.find(([l]) => `${l}-rb` === id)?.[1];
 // Workbooks: the Answer key at the back (after unit 14's pages), two units a page, each unit's
 // answers over two pages.
@@ -43,6 +56,9 @@ const answerPages = (bookId, u) => (bookId.endsWith("-wb") ? [150 + Math.floor((
 const exercises = new Map();
 
 function unit(bookId, u) {
+  if (isKids(bookId)) {
+    return { book_id: bookId, number: 1, title: "Class audio", sections: [], tracks: KIDS_AUDIO, videos: [], pages: null, answer_pages: null };
+  }
   let id = u * 1000;
   const sections = withExercises(bookId)
     ? SECTIONS.map((title, i) => ({
@@ -112,6 +128,13 @@ const pageImage = (label) =>
   );
 
 function bookPages(id) {
+  if (isKids(id)) {
+    // Printed numbers read on most pages; covers and a few pages without one (page: null).
+    return Array.from({ length: 96 }, (_, i) => {
+      const page = i < 2 || i % 11 === 7 ? null : i - 1;
+      return { index: i + 1, page, width: 1600, height: 2017, image_url: pageImage(page === null ? `K${i + 1}` : page), tracks: [], exercises: [] };
+    });
+  }
   const n = readingPages(id);
   if (n) {
     // Reading books: no printed page numbers.
@@ -244,7 +267,8 @@ const routes = [
   [/^\/books\/([^/]+)\/units\/(\d+)$/, ([, id, u]) => unit(id, +u)],
   [/^\/books\/([^/]+)\/units\/(\d+)\/answers$/, ([, id, u]) => unit(id, +u).sections.flatMap((s) => s.exercises).map(answer)],
   [/^\/books\/([^/]+)\/pages$/, ([, id]) => ({ book_id: id, pages: bookPages(id) })],
-  [/^\/books\/([^/]+)\/tracks\/([^/]+)$/, ([, id, t]) => ({ id: decodeURIComponent(t), title: "Where's Maria?", duration_sec: 66, book_id: id, unit: 1, exercise_ids: [], transcript: "A = Andrew  M = Maria\nA Hello. My name's Andrew. What's your name?\nM Maria.\nA Where are you from, Maria?\nM I'm from Brazil.", stream_url: "/__preview/audio.mp3" })],
+  [/^\/books\/(kids-[^/]+)\/tracks\/([^/]+)$/, ([, id, t]) => ({ ...KIDS_AUDIO[Number(t) - 1], book_id: id, unit: 1, exercise_ids: [], transcript: null, stream_url: "/__preview/audio.mp3" })],
+  [/^\/books\/([^/]+)\/tracks\/([^/]+)$/, ([, id, t]) => ({ id: decodeURIComponent(t), title: "Where's Maria?", duration_sec: 66, book_id: id, unit: Number(decodeURIComponent(t).split(".")[0]) || 1, exercise_ids: [], transcript: "A = Andrew  M = Maria\nA Hello. My name's Andrew. What's your name?\nM Maria.\nA Where are you from, Maria?\nM I'm from Brazil.", stream_url: "/__preview/audio.mp3" })],
   [/^\/videos\/(\d+)$/, ([, v]) => ({ id: +v, unit: Math.floor(+v / 10), kind: +v % 10 === 1 ? "opener" : "main", title: "Preview", duration_sec: 528, stream_url: videoUrl })],
   [/^\/exercises\/(\d+)$/, ([, e]) => answer(exercises.get(+e) ?? { id: +e, number: 1, page: 12, track_ids: [], has_answers: true, book_id: "elementary-sb", unit: 1, section: "Personal information" })],
 ];

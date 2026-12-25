@@ -1,9 +1,9 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { unitsQuery, useBooks } from "../api/queries";
-import { LEVELS, type Book } from "../api/types";
+import { type Book, isKids, KIDS_LEVELS, LEVELS } from "../api/types";
 import { coverUrl, readingCoverUrl } from "../covers";
-import { bookPath, levelName } from "../format";
+import { bookPath, levelName, PART_NAME } from "../format";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 
@@ -11,7 +11,8 @@ type Media = { tracks: number; videos: number };
 
 /**
  * Start page: the Student's Books, the Workbooks and MySchool's My Reading Books, one cover
- * per level (like headway-4th). Reading books open straight in the reader (pages only).
+ * per level (like headway-4th), then the Kids books (Family and Friends) grouped by level.
+ * Books without units open straight in the reader (pages only).
  */
 export function BooksPage() {
   const { data: books, error, isPending, refetch } = useBooks();
@@ -28,6 +29,11 @@ export function BooksPage() {
   );
   const shelf = (part: Book["part"]) =>
     LEVELS.map((level) => books?.find((b) => b.level === level && b.part === part)).filter((b): b is Book => Boolean(b));
+  // Kids: per level its Class Book, Workbook and (levels 3 and 4) Teacher's Book.
+  const kids = KIDS_LEVELS.map((level) => ({
+    level,
+    books: KIDS_PARTS.map((part) => books?.find((b) => b.level === level && b.part === part)).filter((b): b is Book => Boolean(b)),
+  })).filter((g) => g.books.length > 0);
   // Reading covers we have but the API has no book for yet.
   const soon = books ? LEVELS.filter((level) => readingCoverUrl(level) && !books.some((b) => b.part === "rb" && b.level === level)) : [];
 
@@ -59,6 +65,27 @@ export function BooksPage() {
           <Shelf id="sb" title="Student's Books" books={shelf("sb")} media={media} />
           <Shelf id="wb" title="Workbooks" books={shelf("wb")} media={media} />
           <Shelf id="rb" title="My Reading Book" books={shelf("rb")} media={media} />
+          {kids.length > 0 && (
+            <section className="shelf" aria-labelledby="kids-title">
+              <h2 id="kids-title" className="shelf-title">
+                Kids <span className="shelf-sub">Family and Friends</span>
+              </h2>
+              <div className="kids-levels">
+                {kids.map((g) => (
+                  <section key={g.level} className="kids-level" aria-labelledby={`${g.level}-title`}>
+                    <h3 id={`${g.level}-title`} className="kids-level-title">
+                      {levelName(g.level)}
+                    </h3>
+                    <div className="kids-books">
+                      {g.books.map((b) => (
+                        <BookCard key={b.id} book={b} media={media.get(b.id) ?? null} name={PART_NAME[b.part]} />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
 
@@ -67,7 +94,7 @@ export function BooksPage() {
           <h2 id="soon-title" className="shelf-title">
             Coming soon
           </h2>
-          <p className="muted">More My Reading Books and the Kids books will appear here when they are added to the system.</p>
+          <p className="muted">More My Reading Books will appear here when they are added to the system.</p>
           <div className="soon-grid">
             {soon.map((level) => (
               <div key={level} className="soon-card" title={`My Reading Book ${levelName(level)}: coming soon`}>
@@ -100,18 +127,25 @@ function Shelf({ id, title, books, media }: { id: string; title: string; books: 
   );
 }
 
-function BookCard({ book, media }: { book: Book; media: Media | null }) {
+const KIDS_PARTS: Book["part"][] = ["cb", "wb", "tb"];
+
+/** A cover and its name (the level; the part in a Kids level group), units, audio and video. */
+function BookCard({ book, media, name }: { book: Book; media: Media | null; name?: string }) {
   const reading = book.units_count === 0;
+  // A Kids book's only "unit" is its class audio: no unit count for it.
+  const kids = isKids(book.level);
   return (
     <Link className="level-card" to={bookPath(book)}>
       <span className="level-frame">
         <Cover src={coverUrl(book.id)} level={book.level} part={book.part} />
       </span>
       <span className="level-card-text">
-        <strong className="level-card-name">{levelName(book.level)}</strong>
-        <span className="level-card-meta">
-          <span>{reading ? "Pages to read" : `${book.units_count} units`}</span>
-        </span>
+        <strong className="level-card-name">{name ?? levelName(book.level)}</strong>
+        {(reading || !kids) && (
+          <span className="level-card-meta">
+            <span>{reading ? "Pages to read" : `${book.units_count} units`}</span>
+          </span>
+        )}
         {media && !reading && (
           <span className="level-card-meta">
             {media.tracks > 0 ? (

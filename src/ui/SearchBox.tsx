@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { unitsQuery, useBooks } from "../api/queries";
-import { LEVELS, type Book } from "../api/types";
-import { bookPath, levelName, PART_NAME, unitTitle } from "../format";
+import { ALL_LEVELS, type Book, isKids } from "../api/types";
+import { bookPath, levelName, PART_NAME, unitHeading } from "../format";
 import { Icon } from "./Icon";
 
 type Result = { key: string; path: string; title: string; detail: string; kind: "book" | "unit" };
@@ -12,8 +12,8 @@ const MAX_BOOKS = 4;
 const MAX_UNITS = 8;
 
 const normalize = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
-const PARTS: Book["part"][] = ["sb", "wb", "rb"];
-const bookOrder = (b: Book) => LEVELS.indexOf(b.level) * PARTS.length + PARTS.indexOf(b.part);
+const PARTS: Book["part"][] = ["sb", "cb", "wb", "tb", "rb"];
+const bookOrder = (b: Book) => ALL_LEVELS.indexOf(b.level) * PARTS.length + PARTS.indexOf(b.part);
 
 /** Every word must match: numbers match a unit number exactly ("unit 3" is not "unit 13"). */
 function matches(tokens: string[], text: string, unitNumber?: number): boolean {
@@ -62,7 +62,7 @@ export function SearchBox() {
           key: book.id,
           path: bookPath(book),
           title: book.title,
-          detail: book.units_count > 0 ? `${book.units_count} units` : PART_NAME[book.part],
+          detail: book.units_count > 0 && !isKids(book.level) ? `${book.units_count} units` : PART_NAME[book.part],
           kind: "book",
         });
       }
@@ -77,7 +77,7 @@ export function SearchBox() {
           results.push({
             key: `${book.id}/${unit.number}`,
             path: `/books/${book.id}/units/${unit.number}`,
-            title: unit.title ? `Unit ${unit.number} · ${unit.title}` : unitTitle(unit.number, ""),
+            title: unitHeading(book, unit.number, unit.title),
             detail: book.title,
             kind: "unit",
           });

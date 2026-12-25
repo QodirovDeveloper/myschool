@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useBooks, useUnit } from "../api/queries";
-import { hasKey } from "../api/types";
+import { hasKey, isKids } from "../api/types";
 import { levelName } from "../format";
 import { useHotspots } from "../lib/hotspots";
 import { AnswerKeySheet } from "../unit/AnswerKeySheet";
@@ -21,6 +21,8 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
   const { data: unit, error, isPending, refetch } = useUnit(bookId, number);
   const [keyOpen, setKeyOpen] = useState(false);
   const unitsPath = `/books/${bookId}`;
+  // A Kids book's unit is its class audio: the track list alone, named by its title.
+  const kids = book ? isKids(book.level) : false;
 
   const hotspots = useHotspots(bookId).data;
   const notFound = !valid || (error instanceof ApiError && error.status === 404);
@@ -31,7 +33,7 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
     hotspots?.units?.[String(number)]?.[1] ??
     unit?.pages?.[0] ??
     unit?.sections.flatMap((s) => s.exercises).find((e) => e.page !== null)?.page;
-  const readerPath = `${unitsPath}/read?unit=${number}${firstPage ? `&page=${firstPage}` : ""}`;
+  const readerPath = `${unitsPath}/read?unit=${number}&${firstPage ? `page=${firstPage}` : "index=1"}`;
   // Workbooks: the answers are the Answer key pages at the back of the book.
   const keyPages = unit?.answer_pages ?? null;
 
@@ -40,7 +42,7 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
       <nav className="unit-nav">
         <Link className="btn btn-back" to={unitsPath}>
           <Icon name="arrowLeft" size={20} />
-          All units
+          {kids ? "Back to the book" : "All units"}
         </Link>
         {valid && number > 1 && (
           <Link className="btn" to={`${unitsPath}/units/${number - 1}`}>
@@ -73,8 +75,14 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
         {book?.title ?? bookId}
       </p>
       <h1>
-        Unit {valid ? number : "?"}
-        {unit?.title ? `: ${unit.title}` : ""}
+        {kids && unit?.title ? (
+          unit.title
+        ) : (
+          <>
+            Unit {valid ? number : "?"}
+            {unit?.title ? `: ${unit.title}` : ""}
+          </>
+        )}
       </h1>
 
       {notFound ? (
@@ -97,7 +105,8 @@ function UnitView({ bookId, number }: { bookId: string; number: number }) {
           answersAvailable={(book?.answers_available ?? true) || keyPages !== null}
           readerUnit={book?.pages_available ? number : undefined}
           unit={number}
-          playerSubtitle={book ? `${levelName(book.level)} · Unit ${number}` : undefined}
+          audioOnly={kids}
+          playerSubtitle={book ? `${levelName(book.level)} · ${kids ? unit.title || "Audio" : `Unit ${number}`}` : undefined}
           allAnswersPath={
             (book?.answers_available ?? true) && unit.sections.some((s) => s.exercises.some(hasKey))
               ? `${unitsPath}/units/${number}/answers`

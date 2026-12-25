@@ -1,6 +1,7 @@
 // Shapes returned by the API (docs/FRONTEND_GUIDE.uz.md, sections 2 and 5; roles and accounts:
-// docs/FRONTEND_TASKS_4.uz.md).
+// docs/FRONTEND_TASKS_4.uz.md; Kids books: docs/FRONTEND_TASKS_5.uz.md).
 
+/** Headway and My Reading Book levels, in order. */
 export const LEVELS = [
   "beginner",
   "beginner-plus", // My Reading Book only
@@ -11,13 +12,23 @@ export const LEVELS = [
   "advanced",
 ] as const;
 
-export type Level = (typeof LEVELS)[number];
+/** Kids: Oxford Family and Friends 2nd edition, levels 1–5. */
+export const KIDS_LEVELS = ["kids-1", "kids-2", "kids-3", "kids-4", "kids-5"] as const;
+
+export const ALL_LEVELS = [...LEVELS, ...KIDS_LEVELS] as const;
+
+export type Level = (typeof ALL_LEVELS)[number];
+
+export const isKids = (level: string): boolean => level.startsWith("kids-");
 
 export type Book = {
-  id: string; // "<level>-<part>", e.g. "elementary-sb"
+  id: string; // "<level>-<part>", e.g. "elementary-sb", "kids-3-tb"
   level: Level;
-  /** Student's Book, Workbook, MySchool's My Reading Book (pages only: no units, `page: null`). */
-  part: "sb" | "wb" | "rb";
+  /**
+   * Student's Book, Workbook, MySchool's My Reading Book (pages only: no units, `page: null`),
+   * and for Kids Class Book and Teacher's Book (pages only, except kids-5-cb's "Class audio").
+   */
+  part: "sb" | "wb" | "rb" | "cb" | "tb";
   title: string;
   edition: number;
   units_count: number;

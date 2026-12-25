@@ -6,12 +6,14 @@ type ListProps = {
   tracks: TrackSummary[];
   currentId: string | null;
   onPlay: (trackId: string) => void;
+  /** Long lists (Kids class audio): as many columns as fit. */
+  columns?: boolean;
 };
 
 /** Track list: plain buttons, no player per track. The one player is the PlayerBar. */
-export function TrackList({ tracks, currentId, onPlay }: ListProps) {
+export function TrackList({ tracks, currentId, onPlay, columns }: ListProps) {
   return (
-    <ul className="media-list">
+    <ul className={columns ? "media-list media-columns" : "media-list"}>
       {tracks.map((track) => (
         <li key={track.id}>
           <button

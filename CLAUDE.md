@@ -1,8 +1,9 @@
 # MySchool Headway — frontend
 
 Teacher-only web app for classroom e-boards (big touch screens, slow PCs and internet).
-Shows Headway books: units, exercises + answers, listening (audio + transcript), videos; and MySchool's
-own My Reading Books (pages only).
+Shows Headway books: units, exercises + answers, listening (audio + transcript), videos; MySchool's
+own My Reading Books (pages only); and Kids books, Oxford Family and Friends 2nd edition (pages only;
+Kids 5 Class Book also its class audio).
 Backend is external, no backend code here: `https://api.myschool.memortech.uz/api/v1`
 (Swagger: https://api.myschool.memortech.uz/docs).
 
@@ -20,8 +21,9 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   `changePassword` (profile: saves the new token pair the API answers with).
 - `src/api/queries.ts`: QueryClient (30 min `staleTime`, no 4xx retries) and query hooks; `useMe` (`meKey`),
   `useAccounts({ role?, created_by? })` = `GET /admin/users` (refetched on every page open, 5 min gc).
-- `src/api/types.ts`: API shapes, `LEVELS` order (`beginner-plus` exists only for Reading books), parts
-  `sb` / `wb` / `rb`, `hasKey` (answers or a Teacher's Book note: `has_answers || has_note`), `Role`
+- `src/api/types.ts`: API shapes, `LEVELS` order (`beginner-plus` exists only for Reading books),
+  `KIDS_LEVELS` (`kids-1` … `kids-5`), `ALL_LEVELS`, `isKids`, parts `sb` / `wb` / `rb` and Kids `cb`
+  (Class Book) / `wb` / `tb` (Teacher's Book: levels 3 and 4), `hasKey` (answers or a Teacher's Book note: `has_answers || has_note`), `Role`
   (`superadmin` / `admin` / `teacher`), `Me` (with `created_at`), `Account` (an item of `/admin/users`).
   `src/covers.ts`: book ids that have a cover; Reading books (`<level>-rb`) use `<level>-reading.webp`.
 - `src/auth/`: `useSignedIn`, `RequireAuth`, `signOut` (logout + empty the query cache: shared PCs).
@@ -55,12 +57,15 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - `src/media/MediaPlayer.tsx`: the only `<audio>`/`<video>`: renews an expired signed URL on
   `error` and resumes, "Try again" + auto retry on `online`; starting one pauses the others.
   Track/video queries: 60 min stale, 90 min gc.
-- `src/format.ts`: `levelName` ("beginner-plus" → "Beginner+"), `PART_NAME`, `bookPath` (Reading books
-  open straight in the reader), `unitGradient` (each unit's colour in the reader and player, from
-  headway-4th), `unitTitle` (empty title → "Unit N"), `ROLE_NAME`, `dateText` ("17 Dec 2026" on every PC).
+- `src/format.ts`: `levelName` ("beginner-plus" → "Beginner+", "kids-3" → "Kids 3"), `PART_NAME`,
+  `seriesName` ("Headway 5th edition", "Family and Friends 2nd edition", "MySchool"), `coverBrand`,
+  `bookPath` (books without units open straight in the reader), `unitGradient` (each unit's colour in the
+  reader and player, from headway-4th), `unitTitle` (empty title → "Unit N"), `unitHeading` (a Kids
+  unit by its title alone), `ROLE_NAME`, `dateText` ("17 Dec 2026" on every PC).
 - Covers: `public/covers/<book-id>.webp`, My Reading Book as `<level>-reading.webp`, made from the
-  PNG or WebP sources in `st/`, `wr/`, `my/` (every book has one now; a book without one gets a drawn
-  placeholder, `src/ui/Cover.tsx`).
+  PNG or WebP sources in `st/`, `wr/`, `my/` (every Headway and Reading book has one). A book without
+  one gets a drawn cover (`src/ui/Cover.tsx`): all Kids books for now, "Family and Friends »" on it,
+  Class Book orange, Workbook light, Teacher's Book teal.
 
 ## Design
 - Modelled on the user's earlier site `D:\ikkinchi-miya\ikkinchi-miya\headway-4th` (read-only reference),
@@ -74,17 +79,25 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   Teachers; admin: My teachers; teacher: none), Ctrl+K search, Full screen, Profile (everyone), Log out;
   42 px, icon-only under 900 px. On phones: logo, menu and Profile on the first line; search, Full
   screen and Log out on the second. The reader route hides it and has its own header (still with Log out).
-- Start page (`BooksPage`): compact hero ("Headway from Beginner to Advanced"), then three shelves,
+- Start page (`BooksPage`): compact hero ("Headway from Beginner to Advanced"), then the shelves
   "Student's Books", "Workbooks" (six covers each; under a cover: name; units; audio and video counts
-  from the book's unit list) and "My Reading Book" (4 books, open straight in the reader at
-  `?index=1`); "Coming soon" only for reading covers the API has no book for. No "Continue reading"
+  from the book's unit list), "My Reading Book" (4 books, open straight in the reader at `?index=1`)
+  and "Kids · Family and Friends": a group per level (Kids 1 … Kids 5, orange label) with its Class
+  Book, Workbook and Teacher's Book, named by the part; three cover slots a group, two groups in a row
+  from 1000 px, so the covers match the shelves above. Kids books without units open in the reader;
+  kids-5-cb (one unit, its class audio) opens its book page. "Coming soon" only for reading covers the
+  API has no book for. No "Continue reading"
   and no CEFR levels (A1 … C1) anywhere: the user removed both.
 - Book home (`UnitsPage`): one book only (Student's Book and Workbook are separate books, no tabs):
   compact header (tilted cover, stats, "Read the book"; on phones a small cover beside the title),
   unit cards (tile left, title, tracks / videos / pages; no listened progress, no second link: the
   whole card opens the reader at the unit, or the unit page when the book can't be read). Reading
-  books (no units): header and "Read the book" only. Workbooks: "Answer key pages" stat.
-- Unit page: Workbooks get "Answers" (mint) next to "Open book": the `AnswerKeySheet`.
+  books (no units): header and "Read the book" only. Workbooks: "Answer key pages" stat. Kids
+  (kids-5-cb): kicker "Family and Friends 2nd edition", tracks stat only, "Audio" with a "Class audio"
+  card (headphones tile) that opens its track list; "Read the book" = `?unit=1&index=1` (no unit pages).
+- Unit page: Workbooks get "Answers" (mint) next to "Open book": the `AnswerKeySheet`. Kids: the
+  unit's title as the heading ("Class audio"), "Back to the book", only the tracks, in columns
+  (`TrackList columns`: 5 at 1280 px, 1 on a phone).
 - Admin pages (`AdminsPage`, `TeachersPage`): a card per account (initials, name + username,
   Active / Blocked, "Added 17 Dec 2026", one own cell, Edit); from 900 px the cells line up in fixed
   columns. Edit opens the editor in the card: name, new password, Block / Unblock (at once), Make admin
@@ -104,7 +117,10 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   SB the API starts one page after the opener (reported in docs/BACKEND_TASKS.uz.md §12; Advanced and
   all Workbooks match). Without API ranges: opener, else first exercise page, else first audio label.
   A page outside every unit opens the run of such pages around it (the Answer key, audioscripts);
-  Reading books show all pages, labelled by their order ("p. 5" = 5th image: `page` is null).
+  Reading books show all pages, labelled by their order ("p. 5" = 5th image: `page` is null). A book
+  whose only unit has no pages (kids-5-cb) shows all pages with that unit's tracks as chips; the header
+  then shows the unit's title and a headphones tile. Kids pages print numbers the API could not always
+  read (`page: null` → "—"); the header's "/ N" appears only when the last page has a number.
   Only the page on screen ±2 has an image.
   Header, page marks and player copy headway-4th (the user asked for it on 2026-12-22; the earlier
   margin rails and "nothing drawn over the print" are gone), in our colours, without its glass,
@@ -137,7 +153,7 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Design preview without a login (never type a password): `npm run dev`, then in the console
   `(await import("/tools/preview/mock.js")).start("/books/elementary-sb/read?unit=1")` (second argument:
   `"superadmin"` (default), `"admin"` or `"teacher"`; `window.__role("admin")` switches; the accounts
-  answer like the API, incl. 400 / 403 / 404 / 409 / 429); it answers
+  answer like the API, incl. 400 / 403 / 404 / 409 / 429; the 12 Kids books, kids-5-cb with 117 tracks); it answers
   the API calls with made-up data in that tab only; `window.__go(path)` moves without a reload.
 - Audio label positions: the API now gives them per page (`tracks`, `exercises`; better coverage, checked
   against the book data). Ours remain the fallback for tracks it placed nowhere:
@@ -186,8 +202,9 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
   Reading books (`rb`), Workbook `answer_pages`. `docs/FRONTEND_TASKS_3.uz.md` (2026-12-22): the urgent
   fixes (unit pages for every book, Reading shelf, Workbook answers). `docs/FRONTEND_TASKS_4.uz.md`
   (2026-12-23): roles (superadmin, admin, teacher), `/admin/users`, the profile page; the exact shapes are
-  in Swagger (`/api/v1/openapi.json`). FRONTEND_GUIDE.uz.md is still the
-  2026-12-20 version: the backend's update did not arrive.
+  in Swagger (`/api/v1/openapi.json`). `docs/FRONTEND_TASKS_5.uz.md` (2026-12-25): the Kids books
+  (it says files 2–4 are done). FRONTEND_GUIDE.uz.md is still the 2026-12-20 version: the backend's
+  update did not arrive.
 
 ## API rules that are easy to get wrong
 - `Authorization: Bearer <access>` on every call except login/refresh. Access token 60 min, refresh 7 days.
@@ -195,6 +212,8 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 - Shared e-board PCs: access token in memory only, refresh token in `sessionStorage`, logout always visible.
 - Errors: `{ "error": { "code", "message" } }`. Login 429 = locked 15 min, even with the right password.
 - Use API ids only (exercise `id`, track id like `"1.13"`): exercise numbers repeat inside a unit.
+- Kids track ids have no unit part (`"57"`): never take the unit from the id. The track's own `unit`
+  (`GET /books/{id}/tracks/{track}`) says it; Headway ids (`"unit.track"`) only while that loads.
 - Missing content is normal: `answers_available: false`, `transcript: null` (hide the button),
   unit `title: ""` (show "Unit N"), `page: null`, `answers: []`.
 - `stream_url` is signed (2 h, no auth header). On media `error`, refetch the track/video and resume
@@ -209,8 +228,9 @@ Backend is external, no backend code here: `https://api.myschool.memortech.uz/ap
 
 ## Not in the API: don't invent endpoints, ask
 The plan wants student Class Code login, My Reading Book, HTML tests and a Kids level.
-My Reading Book now exists (4 books, `part: "rb"`, pages only, one more level `beginner-plus`);
-the rest does not, and the levels are `beginner` … `advanced`, not "Level 1–5".
+My Reading Book now exists (4 books, `part: "rb"`, pages only, one more level `beginner-plus`), and
+so do the Kids books (12, levels `kids-1` … `kids-5`, parts `cb` / `wb` / `tb`, pages only; audio only
+in kids-5-cb). HTML tests do not, and the Headway levels are `beginner` … `advanced`, not "Level 1–5".
 Class Code: don't build until the manager approves (the site is teacher-only for now).
 Book pages exist: `GET /books/{id}/pages` (`pages_available` on books); ask for `thumb_url` before any page list.
 
